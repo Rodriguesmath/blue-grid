@@ -424,7 +424,7 @@ export function MapView({
       <div ref={containerRef} className="h-full w-full" />
 
       {/* Pílula agrupada de controles (ref. imagem3.png & imagem4.png) */}
-      <div className="absolute top-28 right-3 z-[1200] flex flex-col divide-y divide-[#DCE7EF] overflow-hidden rounded-[18px] border border-[#DCE7EF] bg-white/95 shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md lg:top-4 lg:right-4">
+      <div className="absolute top-20 right-3 z-[1200] flex flex-col divide-y divide-[#DCE7EF] overflow-hidden rounded-[18px] border border-[#DCE7EF] bg-white/95 shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md lg:top-4 lg:right-4">
         <button
           onClick={() => setIsometric((v) => !v)}
           title="Alternar vista 3D isométrica"

@@ -3,7 +3,6 @@ import {
   AlertOctagon,
   ChevronDown,
   ChevronUp,
-  Layers,
   Navigation,
   Pause,
   Play,
@@ -14,7 +13,6 @@ import {
   X,
 } from "lucide-react";
 import { ManeuverHudCard } from "./design-kit/components/ManeuverHudCard";
-import { ECOSYSTEM_SOURCES } from "./design-kit/tokens";
 import { buildSimPoints } from "./utils/navigation";
 import { calculateRoutes, fetchMapFeatures, fetchNearestPlace, reportObstacle, verifyObstacle } from "./api";
 import type { PlaceOption } from "./api";
@@ -60,13 +58,12 @@ export function App() {
   const destinationId = destinationPlace?.node_id ?? "";
   const reportMode = pickMode === "report";
 
-  // Camadas do Ecossistema
-  const [activeSources, setActiveSources] = useState<Record<DataSource, boolean>>({
+  const activeSources: Record<DataSource, boolean> = {
     curated: true,
     crowdsourcing: true,
     cv_streetview: true,
     robot: true,
-  });
+  };
 
   // Simulação da Cadeira Inteligente & Alertas Multimodais
   const [voiceEnabled, setVoiceEnabled] = useState(true);
@@ -436,34 +433,6 @@ export function App() {
                 </button>
               </div>
             </div>
-
-            {/* Chips horizontais das 4 fontes */}
-            <div className="no-scrollbar pointer-events-auto flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {(Object.keys(ECOSYSTEM_SOURCES) as DataSource[]).map((key) => {
-                const src = ECOSYSTEM_SOURCES[key];
-                const active = activeSources[key];
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() =>
-                      setActiveSources((prev) => ({ ...prev, [key]: !prev[key] }))
-                    }
-                    className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition ${
-                      active
-                        ? "bg-[#181A1E] text-white shadow-sm"
-                        : "border border-white/80 bg-white/95 text-[#526777]"
-                    }`}
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: src.color }}
-                    />
-                    {src.shortLabel}
-                  </button>
-                );
-              })}
-            </div>
           </>
         )}
       </div>
@@ -563,36 +532,6 @@ export function App() {
 
         {/* Telemetria da Cadeira (Secundário / Recolhível) */}
         <SmartChairHUD telemetry={telemetry} />
-
-        {/* Camadas do Mapa */}
-        <div className="rounded-[18px] border border-[#DCE7EF] bg-[#F7FAFC] p-3">
-          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#526777]">
-            <Layers className="h-3.5 w-3.5 text-[#0B6E8E]" />
-            Camadas do mapa
-          </div>
-          <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-            {(Object.keys(ECOSYSTEM_SOURCES) as DataSource[]).map((key) => {
-              const src = ECOSYSTEM_SOURCES[key];
-              const active = activeSources[key];
-              return (
-                <button
-                  key={key}
-                  onClick={() =>
-                    setActiveSources((prev) => ({ ...prev, [key]: !prev[key] }))
-                  }
-                  className={`flex items-center gap-2 rounded-[12px] border px-2.5 py-1.5 text-left font-bold transition ${
-                    active
-                      ? "border-[#181A1E] bg-[#181A1E] text-white"
-                      : "border-[#DCE7EF] bg-white text-[#526777]"
-                  }`}
-                >
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: src.color }} />
-                  {src.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </aside>
 
       {/* Pílula circular de velocidade flutuante no mobile durante navegação (ref. imagem3.png) */}
