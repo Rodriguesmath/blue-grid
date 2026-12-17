@@ -1,15 +1,17 @@
 [
   {
     "id": "obs-1",
-    "title": "Calçada sem rebaixamento (degrau 14cm)",
+    "title": "Calçada sem rebaixamento",
     "type": "sem_rampa",
     "severity": "alta",
     "source": "cv_streetview",
-    "lat": -7.219293,
-    "lon": -35.885084,
+    "lat": -7.219188,
+    "lon": -35.885059,
+    "street": "Praça da Bandeira",
+    "slope_pct": 0.42,
     "verified_count": 4,
-    "description": "Detectado via Visão Computacional (Street View) próximo à Praça da Bandeira.",
-    "nearest_node_id": "7257061936"
+    "description": "Detectado via Visão Computacional (Street View) na Praça da Bandeira.",
+    "nearest_node_id": "3340255203"
   },
   {
     "id": "obs-2",
@@ -17,11 +19,13 @@
     "type": "bloqueio",
     "severity": "bloqueio",
     "source": "crowdsourcing",
-    "lat": -7.220502,
-    "lon": -35.884118,
+    "lat": -7.220293,
+    "lon": -35.885478,
+    "street": "Avenida Marechal Floriano Peixoto",
+    "slope_pct": 7.53,
     "verified_count": 7,
-    "description": "Reportado por usuário (Modo Pokémon GO) na Av. Marechal Floriano Peixoto.",
-    "nearest_node_id": "7246734283"
+    "description": "Reportado por usuário (Modo Pokémon GO) na Avenida Marechal Floriano Peixoto.",
+    "nearest_node_id": "7246587487"
   },
   {
     "id": "obs-3",
@@ -29,23 +33,27 @@
     "type": "piso_irregular",
     "severity": "media",
     "source": "robot",
-    "lat": -7.221401,
-    "lon": -35.886499,
+    "lat": -7.222545,
+    "lon": -35.887906,
+    "street": "Rua Sebastião Donato",
+    "slope_pct": 0.39,
     "verified_count": 3,
-    "description": "Mapeado pelo robô de acessibilidade próximo ao Parque do Povo.",
-    "nearest_node_id": "7207718316"
+    "description": "Mapeado pelo robô de acessibilidade (sensor IMU) na Rua Sebastião Donato.",
+    "nearest_node_id": "1429034538"
   },
   {
     "id": "obs-4",
-    "title": "Declive acentuado rumo ao Açude",
+    "title": "Rampa íngreme (12.25%)",
     "type": "rampa_ingreme",
     "severity": "media",
     "source": "curated",
-    "lat": -7.22271,
-    "lon": -35.882612,
+    "lat": -7.220388,
+    "lon": -35.885942,
+    "street": "Avenida Marechal Floriano Peixoto",
+    "slope_pct": 12.25,
     "verified_count": 5,
-    "description": "Trecho validado pela curadoria + DEM topográfico. Cadeira ativa Modo Rampa.",
-    "nearest_node_id": "7257308860"
+    "description": "Inclinação real de 12.25% medida via SRTM 30m na Avenida Marechal Floriano Peixoto. Cadeira ativa Modo Rampa.",
+    "nearest_node_id": "7246560971"
   },
   {
     "id": "obs-5",
@@ -53,8 +61,10 @@
     "type": "calcada_estreita",
     "severity": "alta",
     "source": "cv_streetview",
-    "lat": -7.218333,
-    "lon": -35.883316,
+    "lat": -7.218403,
+    "lon": -35.883244,
+    "street": "Rua Maciel Pinheiro",
+    "slope_pct": 1.39,
     "verified_count": 2,
     "description": "Detectado por Visão Computacional na Rua Maciel Pinheiro.",
     "nearest_node_id": "2317170229"

@@ -19,11 +19,11 @@ BBOX = (-7.2245, -35.8895, -7.2155, -35.8795)
 
 # Coordenadas fiéis verificadas no OpenStreetMap de Campina Grande
 LANDMARKS = [
-    {"id": "praca_bandeira", "name": "Praça da Bandeira", "lat": -7.2191, "lon": -35.8849},
-    {"id": "parque_povo", "name": "Parque do Povo (Norte)", "lat": -7.2237, "lon": -35.8873},
-    {"id": "acude_velho", "name": "Açude Velho (Orla)", "lat": -7.2236, "lon": -35.8815},
-    {"id": "maciel_pinheiro", "name": "Rua Maciel Pinheiro", "lat": -7.2179, "lon": -35.8836},
-    {"id": "terminal_integracao", "name": "Terminal de Integração", "lat": -7.2208, "lon": -35.8889},
+    {"id": "praca_bandeira", "name": "Praça da Bandeira", "lat": -7.219045, "lon": -35.884904},
+    {"id": "parque_povo", "name": "Parque do Povo (R. Sebastião Donato)", "lat": -7.223709, "lon": -35.887223},
+    {"id": "acude_velho", "name": "Acesso Açude Velho (R. Cel. Salvino)", "lat": -7.223269, "lon": -35.881374},
+    {"id": "maciel_pinheiro", "name": "Rua Maciel Pinheiro", "lat": -7.217966, "lon": -35.883652},
+    {"id": "terminal_integracao", "name": "Terminal de Integração (Centro)", "lat": -7.220731, "lon": -35.888747},
 ]
 
 
@@ -241,74 +241,68 @@ def build_graph_from_osm(osm_data: dict) -> dict:
 
 
 def seed_obstacles(graph: dict) -> list[dict]:
-    """Obstáculos posicionados em pontos reais de ruas do Centro de Campina Grande."""
-    samples = [
-        {
-            "id": "obs-1",
-            "title": "Calçada sem rebaixamento (degrau 14cm)",
-            "type": "sem_rampa",
-            "severity": "alta",
-            "source": "cv_streetview",
-            "lat": -7.2191,
-            "lon": -35.8855,
-            "verified_count": 4,
-            "description": "Detectado via Visão Computacional (Street View) próximo à Praça da Bandeira.",
-        },
-        {
-            "id": "obs-2",
-            "title": "Obra bloqueando calçada",
-            "type": "bloqueio",
-            "severity": "bloqueio",
-            "source": "crowdsourcing",
-            "lat": -7.2204,
-            "lon": -35.8843,
-            "verified_count": 7,
-            "description": "Reportado por usuário (Modo Pokémon GO) na Av. Marechal Floriano Peixoto.",
-        },
-        {
-            "id": "obs-3",
-            "title": "Piso irregular / paralelepípedo solto",
-            "type": "piso_irregular",
-            "severity": "media",
-            "source": "robot",
-            "lat": -7.2216,
-            "lon": -35.8866,
-            "verified_count": 3,
-            "description": "Mapeado pelo robô de acessibilidade próximo ao Parque do Povo.",
-        },
-        {
-            "id": "obs-4",
-            "title": "Declive acentuado rumo ao Açude",
-            "type": "rampa_ingreme",
-            "severity": "media",
-            "source": "curated",
-            "lat": -7.2225,
-            "lon": -35.8825,
-            "verified_count": 5,
-            "description": "Trecho validado pela curadoria + DEM topográfico. Cadeira ativa Modo Rampa.",
-        },
-        {
-            "id": "obs-5",
-            "title": "Poste estreitando passagem (< 90cm)",
-            "type": "calcada_estreita",
-            "severity": "alta",
-            "source": "cv_streetview",
-            "lat": -7.2182,
-            "lon": -35.8835,
-            "verified_count": 2,
-            "description": "Detectado por Visão Computacional na Rua Maciel Pinheiro.",
-        },
+    """
+    Obstáculos posicionados exatamente sobre nós/arestas reais do grafo,
+    garantindo coerência total entre coordenada, nome da rua e inclinação DEM.
+    """
+    nodes = graph["nodes"]
+    edges = graph["edges"]
+
+    def find_edge(street_substr: str | None = None, min_slope: float = 0.0, target_lat: float | None = None, target_lon: float | None = None) -> dict:
+        candidates = [
+            e for e in edges
+            if (street_substr is None or street_substr.lower() in e["street"].lower())
+            and e["slope_pct"] >= min_slope
+        ]
+        if not candidates:
+            candidates = edges
+        if target_lat is not None and target_lon is not None:
+            return min(
+                candidates,
+                key=lambda e: haversine_m(target_lat, target_lon, nodes[e["u"]]["lat"], nodes[e["u"]]["lon"]),
+            )
+        return max(candidates, key=lambda e: e["slope_pct"])
+
+    e1 = find_edge("Praça da Bandeira", target_lat=-7.2192, target_lon=-35.8850)
+    e2 = find_edge("Floriano Peixoto", target_lat=-7.2203, target_lon=-35.8856)
+    e3 = find_edge("Sebastião Donato", target_lat=-7.2225, target_lon=-35.8872)
+    e4 = find_edge(min_slope=8.5, target_lat=-7.2203, target_lon=-35.8857)
+    e5 = find_edge("Maciel Pinheiro", target_lat=-7.2183, target_lon=-35.8833)
+
+    specs = [
+        ("obs-1", "Calçada sem rebaixamento", "sem_rampa", "alta", "cv_streetview", 4, e1,
+         lambda e: f"Detectado via Visão Computacional (Street View) na {e['street']}."),
+        ("obs-2", "Obra bloqueando calçada", "bloqueio", "bloqueio", "crowdsourcing", 7, e2,
+         lambda e: f"Reportado por usuário (Modo Pokémon GO) na {e['street']}."),
+        ("obs-3", "Piso irregular / paralelepípedo solto", "piso_irregular", "media", "robot", 3, e3,
+         lambda e: f"Mapeado pelo robô de acessibilidade (sensor IMU) na {e['street']}."),
+        ("obs-4", None, "rampa_ingreme", "media", "curated", 5, e4,
+         lambda e: f"Inclinação real de {e['slope_pct']}% medida via SRTM 30m na {e['street']}. Cadeira ativa Modo Rampa."),
+        ("obs-5", "Poste estreitando passagem (< 90cm)", "calcada_estreita", "alta", "cv_streetview", 2, e5,
+         lambda e: f"Detectado por Visão Computacional na {e['street']}."),
     ]
 
-    nodes = graph["nodes"]
-    for obs in samples:
-        nearest = min(
-            nodes.values(),
-            key=lambda n: haversine_m(obs["lat"], obs["lon"], n["lat"], n["lon"]),
-        )
-        obs["lat"] = nearest["lat"]
-        obs["lon"] = nearest["lon"]
-        obs["nearest_node_id"] = nearest["id"]
+    samples = []
+    for oid, title, otype, sev, src, vcount, edge, desc_fn in specs:
+        u_node = nodes[edge["u"]]
+        v_node = nodes[edge["v"]]
+        mid_lat = round((u_node["lat"] + v_node["lat"]) / 2, 6)
+        mid_lon = round((u_node["lon"] + v_node["lon"]) / 2, 6)
+        final_title = title or f"Rampa íngreme ({edge['slope_pct']}%)"
+        samples.append({
+            "id": oid,
+            "title": final_title,
+            "type": otype,
+            "severity": sev,
+            "source": src,
+            "lat": mid_lat,
+            "lon": mid_lon,
+            "street": edge["street"],
+            "slope_pct": edge["slope_pct"],
+            "verified_count": vcount,
+            "description": desc_fn(edge),
+            "nearest_node_id": edge["u"],
+        })
     return samples
 
 

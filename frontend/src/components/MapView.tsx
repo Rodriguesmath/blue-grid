@@ -124,11 +124,11 @@ export function MapView({
     group.clearLayers();
 
     edges.forEach((edge) => {
-      if (!activeSources[edge.source]) return;
+      const enabled = activeSources[edge.source];
       L.polyline(edge.coords, {
         color: slopeColor(edge.slope_pct),
-        weight: 2.5,
-        opacity: 0.42,
+        weight: enabled ? 2.5 : 1.5,
+        opacity: enabled ? 0.45 : 0.12,
       })
         .bindTooltip(`${edge.street} • Inclinação ${edge.slope_pct}% • Fonte: ${edge.source}`, {
           sticky: true,
@@ -206,6 +206,8 @@ export function MapView({
     group.clearLayers();
 
     obstacles.forEach((obs) => {
+      const src = obs.source as DataSource;
+      if (src in activeSources && !activeSources[src]) return;
       const meta = OBSTACLE_ICONS[obs.type] || OBSTACLE_ICONS.bloqueio;
       const borderColor = obs.severity === "bloqueio" ? "#fca5a5" : "#ffffff";
       const icon = L.divIcon({
@@ -248,7 +250,7 @@ export function MapView({
       marker.bindPopup(container);
       marker.addTo(group);
     });
-  }, [obstacles, onVerifyObstacle]);
+  }, [obstacles, activeSources, onVerifyObstacle]);
 
   // Avatar da Cadeira Inteligente durante simulação
   useEffect(() => {
