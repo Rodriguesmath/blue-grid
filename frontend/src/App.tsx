@@ -13,11 +13,13 @@ import {
   X,
 } from "lucide-react";
 import { ManeuverHudCard } from "./design-kit/components/ManeuverHudCard";
-import { buildManeuvers, buildSimPoints, turnText } from "./utils/navigation";
+import { buildManeuvers, buildRouteTimeline, sampleRouteAtDistance, turnText } from "./utils/navigation";
+import type { SampledNavPose } from "./utils/navigation";
 import { calculateRoutes, fetchMapFeatures, fetchNearestPlace, reportObstacle, verifyObstacle } from "./api";
 import type { PlaceOption } from "./api";
 import { CrowdsourcingModal } from "./components/CrowdsourcingModal";
 import { MapView } from "./components/MapView";
+import type { MapViewHandle } from "./components/MapView";
 import { RoutePlanner } from "./components/RoutePlanner";
 import { SmartChairHUD } from "./components/SmartChairHUD";
 import { useMultimodalAlerts } from "./hooks/useMultimodalAlerts";
@@ -74,11 +76,11 @@ export function App() {
     [destinationPlace]
   );
 
-  // Simulação da Cadeira Inteligente & Alertas Multimodais
+  // Navegação contínua 60 FPS + telemetria
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [isSimulating, setIsSimulating] = useState(false);
   const [simSpeed, setSimSpeed] = useState<1 | 2>(1);
-  const [simStep, setSimStep] = useState(0);
+  const [navPose, setNavPose] = useState<SampledNavPose | null>(null);
   const [telemetry, setTelemetry] = useState<ChairTelemetry>({
     speedKmh: 0,
     slopePct: 0,
@@ -86,6 +88,12 @@ export function App() {
     mode: "Parada",
     logs: [],
   });
+
+  const mapViewRef = useRef<MapViewHandle | null>(null);
+  const distTraveledRef = useRef<number>(0);
+  const simSpeedRef = useRef<1 | 2>(simSpeed);
+  simSpeedRef.current = simSpeed;
+  const skipNextResetRef = useRef<boolean>(false);
 
   const { activeAlert, triggerAlert, clearAlert, resetSpoken, speak, prefetch } =
     useMultimodalAlerts(voiceEnabled);
@@ -132,10 +140,10 @@ export function App() {
 
   const activeRoute = routes?.[selectedObjective] || null;
 
-  // Interpola pontos suaves com cálculo de manobras e distância até a próxima curva
-  const simPoints = useMemo(() => buildSimPoints(activeRoute), [activeRoute]);
+  // Timeline contínua da rota para interpolação 60 FPS + direção da seta
+  const timeline = useMemo(() => buildRouteTimeline(activeRoute), [activeRoute]);
 
-  // Pré-carrega em background todos os áudios de curvas e obstáculos da rota ativa (latência 0 ms na navegação)
+  // Pré-carrega em background todos os áudios de curvas e obstáculos da rota ativa (latência 0 ms)
   useEffect(() => {
     if (!activeRoute || !voiceEnabled) return;
     const maneuvers = buildManeuvers(activeRoute);
@@ -157,7 +165,9 @@ export function App() {
 
   const resetSim = useCallback(() => {
     setIsSimulating(false);
-    setSimStep(0);
+    distTraveledRef.current = 0;
+    setNavPose(null);
+    mapViewRef.current?.clearUserPose();
     lastLogKeyRef.current = "";
     spokenTurnIdxRef.current.clear();
     resetSpoken();
@@ -170,127 +180,150 @@ export function App() {
     });
   }, [resetSpoken]);
 
-  // Reinicia simulação se mudar origem/destino/objetivo
+  // Reinicia simulação se mudar origem/destino/objetivo (exceto quando acionado pelo botão IR)
   useEffect(() => {
+    if (skipNextResetRef.current) {
+      skipNextResetRef.current = false;
+      return;
+    }
     resetSim();
   }, [originId, destinationId, selectedObjective, resetSim]);
 
-  // Loop da simulação + automação da cadeira + alertas multimodais
-  useEffect(() => {
-    if (!isSimulating || simPoints.length === 0) return;
+  // Avalia obstáculos, rampas e curvas (com prioridade estrita de áudio)
+  const evaluateNavigationState = useCallback(
+    (pt: SampledNavPose) => {
+      if (!features) return;
 
-    const interval = setInterval(() => {
-      setSimStep((prev) => {
-        const next = prev + 1;
-        if (next >= simPoints.length) {
-          setIsSimulating(false);
-          clearAlert();
-          speak("Você chegou ao seu destino com segurança pelo Blue Grid.");
-          setTelemetry((t) => ({
-            ...t,
-            speedKmh: 0,
-            mode: "Parada",
-            logs: [
-              { time: nowTime(), text: "Destino alcançado. Freio estacionário ativado.", type: "info" },
-              ...t.logs.slice(0, 14),
-            ],
-          }));
-          return simPoints.length - 1;
+      let closestObs: { title: string; dist: number; severity: string; id: string; source: string } | null = null;
+      for (const obs of features.obstacles) {
+        const d = haversineM(pt.lat, pt.lon, obs.lat, obs.lon);
+        if (d <= 55 && (!closestObs || d < closestObs.dist)) {
+          closestObs = { id: obs.id, title: obs.title, dist: d, severity: obs.severity, source: obs.source };
         }
-        return next;
+      }
+
+      let mode: ChairTelemetry["mode"] = "Cruzeiro";
+      let speedKmh = 5.2;
+      let newLog: { key: string; text: string; type: "auto" | "alert" } | null = null;
+
+      if (closestObs) {
+        mode = "Frenagem Preventiva";
+        speedKmh = 2.4;
+        const distRound = Math.max(5, Math.round(closestObs.dist));
+        triggerAlert(
+          {
+            id: `obs-${closestObs.id}`,
+            title: closestObs.title,
+            message: `A ${distRound}m • Velocidade reduzida para 2.4 km/h`,
+            severity: closestObs.severity === "bloqueio" ? "critical" : "warning",
+            distanceM: distRound,
+            source: closestObs.source,
+          },
+          `Atenção: ${closestObs.title} à frente. Reduzindo velocidade da cadeira.`
+        );
+        newLog = {
+          key: `obs-${closestObs.id}`,
+          text: `[AUTO] Obstáculo (${closestObs.title}) -> Velocidade limitada a 2.4 km/h`,
+          type: "alert",
+        };
+      } else if (pt.slopePct >= 4.5) {
+        mode = "Modo Rampa";
+        speedKmh = 3.2;
+        const slopeKey = `slope-${Math.round(pt.slopePct)}`;
+        triggerAlert(
+          {
+            id: slopeKey,
+            title: `Rampa / Declive de ${pt.slopePct.toFixed(1)}%`,
+            message: "Controle de torque e descida assistida ativados",
+            severity: "info",
+            distanceM: 0,
+          },
+          `Atenção: inclinação de ${pt.slopePct.toFixed(0)} por cento. Modo rampa ativado.`
+        );
+        newLog = {
+          key: slopeKey,
+          text: `[AUTO] Inclinação ${pt.slopePct.toFixed(1)}% -> Modo Rampa e controle de torque ativos`,
+          type: "auto",
+        };
+      } else {
+        clearAlert();
+        if (
+          pt.nextTurn !== "arrive" &&
+          pt.distToNextTurnM > 5 &&
+          pt.distToNextTurnM <= 45 &&
+          !spokenTurnIdxRef.current.has(pt.maneuverIdx)
+        ) {
+          spokenTurnIdxRef.current.add(pt.maneuverIdx);
+          speak(`Em 40 metros, ${pt.nextInstruction}.`, "nav");
+        }
+      }
+
+      setTelemetry((prev) => {
+        const logs =
+          newLog && lastLogKeyRef.current !== newLog.key
+            ? [{ time: nowTime(), text: newLog.text, type: newLog.type }, ...prev.logs.slice(0, 14)]
+            : prev.logs;
+        if (newLog) lastLogKeyRef.current = newLog.key;
+        return {
+          speedKmh,
+          slopePct: pt.slopePct,
+          batteryPct: prev.batteryPct,
+          mode,
+          logs,
+        };
       });
-    }, simSpeed === 2 ? 180 : 340);
+    },
+    [features, triggerAlert, clearAlert, speak]
+  );
 
-    return () => clearInterval(interval);
-  }, [isSimulating, simPoints.length, simSpeed, clearAlert, speak]);
-
-  // Avalia telemetria e alertas a cada passo da simulação
+  // Loop 60 FPS via requestAnimationFrame: interpola posição e rotação da seta sem pular frames
   useEffect(() => {
-    if (!isSimulating || simPoints.length === 0 || !features) return;
-    const pt = simPoints[simStep];
-    if (!pt) return;
+    if (!isSimulating || !timeline) return;
 
-    // Verifica obstáculo próximo (< 55m)
-    let closestObs: { title: string; dist: number; severity: string; id: string; source: string } | null = null;
-    for (const obs of features.obstacles) {
-      const d = haversineM(pt.lat, pt.lon, obs.lat, obs.lon);
-      if (d <= 55 && (!closestObs || d < closestObs.dist)) {
-        closestObs = { id: obs.id, title: obs.title, dist: d, severity: obs.severity, source: obs.source };
+    let rafId = 0;
+    let lastTs = performance.now();
+    let lastHudUpdate = 0;
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - lastTs) / 1000);
+      lastTs = now;
+
+      const paceMs = simSpeedRef.current === 2 ? 17.0 : 9.0;
+      distTraveledRef.current = Math.min(timeline.totalDistM, distTraveledRef.current + paceMs * dt);
+
+      const pose = sampleRouteAtDistance(timeline, distTraveledRef.current);
+      // Atualiza marcador e rotação no DOM a 60 FPS sem re-render React
+      mapViewRef.current?.updateUserPose(pose.lat, pose.lon, pose.headingDeg);
+
+      if (pose.finished) {
+        setNavPose(pose);
+        setIsSimulating(false);
+        clearAlert();
+        speak("Você chegou ao seu destino com segurança pelo Blue Grid.", "nav");
+        setTelemetry((t) => ({
+          ...t,
+          speedKmh: 0,
+          mode: "Parada",
+          logs: [
+            { time: nowTime(), text: "Destino alcançado. Freio estacionário ativado.", type: "info" },
+            ...t.logs.slice(0, 14),
+          ],
+        }));
+        return;
       }
-    }
 
-    let mode: ChairTelemetry["mode"] = "Cruzeiro";
-    let speedKmh = 5.2;
-    let newLog: { key: string; text: string; type: "auto" | "alert" } | null = null;
-
-    if (closestObs) {
-      mode = "Frenagem Preventiva";
-      speedKmh = 2.4;
-      const distRound = Math.max(5, Math.round(closestObs.dist));
-      triggerAlert(
-        {
-          id: `obs-${closestObs.id}`,
-          title: closestObs.title,
-          message: `A ${distRound}m • Velocidade reduzida para 2.4 km/h`,
-          severity: closestObs.severity === "bloqueio" ? "critical" : "warning",
-          distanceM: distRound,
-          source: closestObs.source,
-        },
-        `Atenção: ${closestObs.title} à frente. Reduzindo velocidade da cadeira.`
-      );
-      newLog = {
-        key: `obs-${closestObs.id}`,
-        text: `[AUTO] Obstáculo (${closestObs.title}) -> Velocidade limitada a 2.4 km/h`,
-        type: "alert",
-      };
-    } else if (pt.slopePct >= 4.5) {
-      mode = "Modo Rampa";
-      speedKmh = 3.2;
-      const slopeKey = `slope-${Math.round(pt.slopePct)}`;
-      triggerAlert(
-        {
-          id: slopeKey,
-          title: `Rampa / Declive de ${pt.slopePct.toFixed(1)}%`,
-          message: "Controle de torque e descida assistida ativados",
-          severity: "info",
-          distanceM: 0,
-        },
-        `Atenção: inclinação de ${pt.slopePct.toFixed(0)} por cento. Modo rampa ativado.`
-      );
-      newLog = {
-        key: slopeKey,
-        text: `[AUTO] Inclinação ${pt.slopePct.toFixed(1)}% -> Modo Rampa e controle de torque ativos`,
-        type: "auto",
-      };
-    } else {
-      clearAlert();
-      // Anuncia a próxima curva quando faltar <= 45m (usa frase pré-carregada de 40 metros -> latência 0 ms)
-      if (
-        pt.nextTurn !== "arrive" &&
-        pt.distToNextTurnM > 5 &&
-        pt.distToNextTurnM <= 45 &&
-        !spokenTurnIdxRef.current.has(pt.maneuverIdx)
-      ) {
-        spokenTurnIdxRef.current.add(pt.maneuverIdx);
-        void speak(`Em 40 metros, ${pt.nextInstruction}.`);
+      if (now - lastHudUpdate >= 160) {
+        lastHudUpdate = now;
+        setNavPose(pose);
+        evaluateNavigationState(pose);
       }
-    }
 
-    setTelemetry((prev) => {
-      const logs =
-        newLog && lastLogKeyRef.current !== newLog.key
-          ? [{ time: nowTime(), text: newLog.text, type: newLog.type }, ...prev.logs.slice(0, 14)]
-          : prev.logs;
-      if (newLog) lastLogKeyRef.current = newLog.key;
-      return {
-        speedKmh,
-        slopePct: pt.slopePct,
-        batteryPct: prev.batteryPct,
-        mode,
-        logs,
-      };
-    });
-  }, [simStep, isSimulating, simPoints, features, triggerAlert, clearAlert]);
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isSimulating, timeline, clearAlert, speak, evaluateNavigationState]);
 
   const handleReportSubmit = async (payload: {
     title: string;
@@ -339,31 +372,48 @@ export function App() {
     await refreshRoutes();
   };
 
-  const chairPosition: [number, number] | null =
-    simPoints.length > 0 && (isSimulating || simStep > 0)
-      ? [simPoints[simStep].lat, simPoints[simStep].lon]
-      : null;
-
-  const progressPct = simPoints.length > 1 ? (simStep / (simPoints.length - 1)) * 100 : 0;
-  const isNavActive = (isSimulating || simStep > 0) && Boolean(simPoints[simStep]) && Boolean(activeRoute);
-  const currentStep = simPoints[simStep];
+  const progressPct = navPose?.progressPct ?? 0;
+  const isNavActive = (isSimulating || Boolean(navPose)) && Boolean(activeRoute);
+  const currentStep = navPose;
   const destinationName = destinationPlace?.name ?? "Campina Grande";
 
   const handleToggleNav = () => {
     const starting = !isSimulating;
-    setIsSimulating(starting);
-    if (starting && simStep === 0 && simPoints.length > 0) {
-      void speak(`Navegação iniciada. Siga pela ${simPoints[0].street}.`, "critical");
+    if (starting && timeline) {
+      if (distTraveledRef.current >= timeline.totalDistM - 0.1) {
+        distTraveledRef.current = 0;
+        spokenTurnIdxRef.current.clear();
+        resetSpoken();
+      }
+      if (distTraveledRef.current === 0) {
+        const startPose = sampleRouteAtDistance(timeline, 0);
+        setNavPose(startPose);
+        mapViewRef.current?.updateUserPose(startPose.lat, startPose.lon, startPose.headingDeg);
+        speak(`Navegação iniciada. Siga pela ${startPose.street}.`, "nav");
+      }
     }
+    setIsSimulating(starting);
   };
 
   const handleStartObjective = (obj: Objective) => {
-    setSelectedObjective(obj);
-    setIsSimulating(true);
-    setSheetExpanded(false);
-    if (simPoints.length > 0) {
-      void speak(`Navegação iniciada. Siga pela ${simPoints[0].street}.`, "critical");
+    if (obj !== selectedObjective) {
+      skipNextResetRef.current = true;
+      setSelectedObjective(obj);
     }
+    setSheetExpanded(false);
+    const chosenRoute = routes?.[obj];
+    const chosenTimeline = buildRouteTimeline(chosenRoute);
+    if (chosenTimeline) {
+      distTraveledRef.current = 0;
+      spokenTurnIdxRef.current.clear();
+      lastLogKeyRef.current = "";
+      resetSpoken();
+      const startPose = sampleRouteAtDistance(chosenTimeline, 0);
+      setNavPose(startPose);
+      mapViewRef.current?.updateUserPose(startPose.lat, startPose.lon, startPose.headingDeg);
+      speak(`Navegação iniciada. Siga pela ${startPose.street}.`, "nav");
+    }
+    setIsSimulating(true);
   };
 
   return (
@@ -372,13 +422,13 @@ export function App() {
       <main className="absolute inset-0">
         {features ? (
           <MapView
+            ref={mapViewRef}
             center={features.center}
             edges={features.edges}
             landmarks={features.landmarks}
             obstacles={features.obstacles}
             routes={routes}
             selectedObjective={selectedObjective}
-            chairPosition={chairPosition}
             originCoords={originCoords}
             destinationCoords={destinationCoords}
             pickMode={pickMode}

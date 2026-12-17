@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import L from "leaflet";
 import { Box, Footprints } from "lucide-react";
 import type { DataSource, Landmark, MapEdge, Objective, Obstacle, RouteOption } from "../types";
+
+export interface MapViewHandle {
+  updateUserPose: (lat: number, lon: number, headingDeg: number) => void;
+  clearUserPose: () => void;
+}
 
 interface MapViewProps {
   center: { lat: number; lon: number };
@@ -10,7 +15,6 @@ interface MapViewProps {
   obstacles: Obstacle[];
   routes: Record<Objective, RouteOption> | null;
   selectedObjective: Objective;
-  chairPosition: [number, number] | null;
   originCoords: [number, number] | null;
   destinationCoords: [number, number] | null;
   pickMode: "none" | "origin" | "destination" | "report";
@@ -95,21 +99,23 @@ function sidewalkStyle(
     label: sideStatus === "yes" ? "Calçada mapeada (OSM)" : "Calçada estimada",
   };
 }
-export function MapView({
-  center,
-  edges,
-  landmarks,
-  obstacles,
-  routes,
-  selectedObjective,
-  chairPosition,
-  originCoords,
-  destinationCoords,
-  pickMode,
-  activeSources,
-  onMapClick,
-  onVerifyObstacle,
-}: MapViewProps) {
+export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
+  {
+    center,
+    edges,
+    landmarks,
+    obstacles,
+    routes,
+    selectedObjective,
+    originCoords,
+    destinationCoords,
+    pickMode,
+    activeSources,
+    onMapClick,
+    onVerifyObstacle,
+  },
+  ref
+) {
   const [isometric, setIsometric] = useState(false);
   const [showSidewalks, setShowSidewalks] = useState(true);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -130,8 +136,69 @@ export function MapView({
   onMapClickRef.current = onMapClick;
   const onVerifyRef = useRef(onVerifyObstacle);
   onVerifyRef.current = onVerifyObstacle;
+  const isometricRef = useRef(isometric);
+  isometricRef.current = isometric;
   const chairMarkerRef = useRef<L.Marker | null>(null);
-  const panTickRef = useRef<number>(0);
+  const arrowRotatorRef = useRef<HTMLDivElement | null>(null);
+  const lastPanAtRef = useRef<number>(0);
+
+  useImperativeHandle(ref, () => ({
+    updateUserPose(lat: number, lon: number, headingDeg: number) {
+      const group = layersRef.current?.chair;
+      if (!group) return;
+
+      if (!chairMarkerRef.current) {
+        const wrapper = document.createElement("div");
+        wrapper.style.cssText =
+          "position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;";
+
+        const pulse = document.createElement("span");
+        pulse.className = "bg-chair-radar";
+        pulse.style.cssText =
+          "position:absolute;inset:4px;border-radius:999px;background:rgba(14,165,233,0.32);pointer-events:none;";
+
+        const rotator = document.createElement("div");
+        rotator.style.cssText = `position:relative;width:38px;height:38px;display:flex;align-items:center;justify-content:center;transform:rotate(${headingDeg}deg);will-change:transform;filter:drop-shadow(0 4px 8px rgba(12,51,68,0.45));`;
+        // Seta direcional limpa estilo Google / Apple Maps (sem círculo ao redor)
+        rotator.innerHTML = `<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M18 3L31 31L18 24.5L5 31L18 3Z" fill="#0B6E8E" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+        </svg>`;
+
+        wrapper.appendChild(pulse);
+        wrapper.appendChild(rotator);
+        arrowRotatorRef.current = rotator;
+
+        const icon = L.divIcon({
+          className: "",
+          html: wrapper,
+          iconSize: [44, 44],
+          iconAnchor: [22, 22],
+        });
+        chairMarkerRef.current = L.marker([lat, lon], { icon, zIndexOffset: 1000 }).addTo(group);
+      } else {
+        chairMarkerRef.current.setLatLng([lat, lon]);
+        if (arrowRotatorRef.current) {
+          arrowRotatorRef.current.style.transform = `rotate(${headingDeg}deg)`;
+        }
+      }
+
+      if (isometricRef.current) {
+        const now = performance.now();
+        if (now - lastPanAtRef.current > 450) {
+          lastPanAtRef.current = now;
+          mapRef.current?.panTo([lat, lon], { animate: true, duration: 0.42 });
+        }
+      }
+    },
+    clearUserPose() {
+      const group = layersRef.current?.chair;
+      if (group && chairMarkerRef.current) {
+        group.removeLayer(chairMarkerRef.current);
+      }
+      chairMarkerRef.current = null;
+      arrowRotatorRef.current = null;
+    },
+  }));
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -396,43 +463,6 @@ export function MapView({
     });
   }, [obstacles, activeSources]);
 
-  // Avatar da Cadeira Inteligente durante simulação (reutiliza o mesmo Marker sem recriar DOM)
-  useEffect(() => {
-    const group = layersRef.current?.chair;
-    if (!group) return;
-    if (!chairPosition) {
-      if (chairMarkerRef.current) {
-        group.removeLayer(chairMarkerRef.current);
-        chairMarkerRef.current = null;
-      }
-      return;
-    }
-
-    if (!chairMarkerRef.current) {
-      const icon = L.divIcon({
-        className: "",
-        html: `<div style="position:relative;width:34px;height:34px;display:flex;align-items:center;justify-content:center;">
-          <span class="bg-chair-radar" style="position:absolute;inset:0;border-radius:999px;background:rgba(14,165,233,0.42);"></span>
-          <div style="position:relative;width:24px;height:24px;border-radius:999px;background:#0B6E8E;border:3px solid #ffffff;box-shadow:0 4px 14px rgba(11,110,142,0.55);display:flex;align-items:center;justify-content:center;">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="white" stroke="white" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
-          </div>
-        </div>`,
-        iconSize: [34, 34],
-        iconAnchor: [17, 17],
-      });
-      chairMarkerRef.current = L.marker(chairPosition, { icon, zIndexOffset: 1000 }).addTo(group);
-    } else {
-      chairMarkerRef.current.setLatLng(chairPosition);
-    }
-
-    if (isometric) {
-      panTickRef.current += 1;
-      if (panTickRef.current % 6 === 0) {
-        mapRef.current?.panTo(chairPosition, { animate: true, duration: 0.4 });
-      }
-    }
-  }, [chairPosition, isometric]);
-
   return (
     <div
       className={`relative h-full w-full overflow-hidden ${
@@ -535,4 +565,4 @@ export function MapView({
       )}
     </div>
   );
-}
+});
