@@ -17,6 +17,7 @@ import type { PlaceOption } from "../api";
 import { searchPlaces } from "../api";
 import { buildManeuvers } from "../utils/navigation";
 import { getSlopeBand, ROUTE_OBJECTIVES } from "../design-kit/tokens";
+import { ElevationProfile } from "./ElevationProfile";
 
 interface RoutePlannerProps {
   originPlace: PlaceOption | null;
@@ -402,6 +403,9 @@ export function RoutePlanner({
           {voiceEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
         </button>
       </div>
+
+      {/* Perfil Altimétrico & Inclinação (Padrão Google Maps / Strava / Komoot) */}
+      {activeRoute && <ElevationProfile route={activeRoute} progressPct={progressPct} />}
 
       {/* Itinerário Turn-by-Turn */}
       {streetSteps.length > 0 && (
