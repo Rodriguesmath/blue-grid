@@ -366,21 +366,9 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     }
   }, [routes, selectedObjective]);
 
-  // Landmarks de Campina Grande
+  // Landmarks mantidos apenas na busca (ocultos visualmente no mapa para evitar poluição visual)
   useEffect(() => {
-    const group = layersRef.current?.landmarks;
-    if (!group) return;
-    group.clearLayers();
-
-    landmarks.forEach((lm) => {
-      const icon = L.divIcon({
-        className: "",
-        html: `<div style="background:#FFFFFF;border:2px solid #0B6E8E;color:#0F1F2B;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 14px rgba(12,51,68,0.18);">${lm.name}</div>`,
-        iconSize: [0, 0],
-        iconAnchor: [40, 12],
-      });
-      L.marker([lm.lat, lm.lon], { icon }).addTo(group);
-    });
+    layersRef.current?.landmarks.clearLayers();
   }, [landmarks]);
 
   // Pinos A (Origem) e B (Destino) escolhidos pelo usuário
