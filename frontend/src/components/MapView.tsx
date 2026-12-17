@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import L from "leaflet";
-import { Box, Footprints } from "lucide-react";
-import type { DataSource, Landmark, MapEdge, Objective, Obstacle, RouteOption, SidewalkFeature } from "../types";
+import { Box } from "lucide-react";
+import type { DataSource, Landmark, MapEdge, Objective, Obstacle, RouteOption } from "../types";
 
 export interface MapViewHandle {
   updateUserPose: (lat: number, lon: number, headingDeg: number) => void;
@@ -12,7 +12,6 @@ export interface MapViewHandle {
 interface MapViewProps {
   center: { lat: number; lon: number };
   edges: MapEdge[];
-  sidewalks: SidewalkFeature[];
   landmarks: Landmark[];
   obstacles: Obstacle[];
   routes: Record<Objective, RouteOption> | null;
@@ -61,21 +60,10 @@ const OBSTACLE_ICONS: Record<string, { bg: string; label: string; svg: string }>
   },
 };
 
-const SIDEWALK_STYLES: Record<
-  SidewalkFeature["kind"],
-  { color: string; weight: number; dashArray?: string; label: string }
-> = {
-  pedestrian: { color: "#0284C7", weight: 4.5, label: "Calçadão de pedestres (OSM)" },
-  sidewalk: { color: "#0EA5E9", weight: 3.5, label: "Calçada / Passeio (OSM)" },
-  crossing: { color: "#16A34A", weight: 3.5, dashArray: "5 5", label: "Travessia de pedestres (OSM)" },
-  steps: { color: "#DC2626", weight: 4.5, label: "Escadaria — inacessível (OSM)" },
-  no_sidewalk: { color: "#EA4C23", weight: 2.5, dashArray: "4 6", label: "Sem calçada (OSM)" },
-};
 export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
   {
     center,
     edges,
-    sidewalks,
     landmarks,
     obstacles,
     routes,
@@ -91,12 +79,10 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
   ref
 ) {
   const [isometric, setIsometric] = useState(false);
-  const [showSidewalks, setShowSidewalks] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layersRef = useRef<{
     edges: L.LayerGroup;
-    sidewalks: L.LayerGroup;
     routes: L.LayerGroup;
     landmarks: L.LayerGroup;
     endpoints: L.LayerGroup;
@@ -225,7 +211,6 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
 
     layersRef.current = {
       edges: L.layerGroup().addTo(map),
-      sidewalks: L.layerGroup().addTo(map),
       routes: L.layerGroup().addTo(map),
       landmarks: L.layerGroup().addTo(map),
       endpoints: L.layerGroup().addTo(map),
@@ -247,37 +232,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     };
   }, [center.lat, center.lon]);
 
-  // Camada de Calçadas, Calçadões, Travessias e Escadarias REAIS do OpenStreetMap
-  useEffect(() => {
-    const group = layersRef.current?.sidewalks;
-    if (!group) return;
-    group.clearLayers();
-    if (!showSidewalks) return;
-
-    sidewalks.forEach((sw) => {
-      if (sw.coords.length < 2) return;
-      const st = SIDEWALK_STYLES[sw.kind] || SIDEWALK_STYLES.sidewalk;
-      const tactileTxt =
-        sw.tactile_paving === "yes"
-          ? " • Piso tátil: Sim"
-          : sw.tactile_paving === "no"
-            ? " • Piso tátil: Não"
-            : "";
-      const surfTxt = sw.surface && sw.surface !== "Não informado" ? ` • Piso: ${sw.surface}` : "";
-      const tooltip = `${sw.name} • ${st.label}${surfTxt}${tactileTxt}`;
-
-      L.polyline(sw.coords, {
-        color: st.color,
-        weight: st.weight,
-        opacity: 0.9,
-        dashArray: st.dashArray,
-      })
-        .bindTooltip(tooltip, { sticky: true })
-        .addTo(group);
-    });
-  }, [sidewalks, showSidewalks]);
-
-  // Mantém o mapa base limpo (sem pintar as 924 ruas de fundo); inclinação aparece na rota ativa e calçadas sob demanda
+  // Mantém o mapa base limpo (sem pintar as 924 ruas de fundo); inclinação aparece na rota ativa
   useEffect(() => {
     layersRef.current?.edges.clearLayers();
   }, [edges, activeSources]);
@@ -420,16 +375,16 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     >
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Pílula agrupada de controles (desce abaixo do HUD durante navegação mobile para nunca sobrepor) */}
+      {/* Controle 2D/3D (desce abaixo do HUD durante navegação mobile para nunca sobrepor) */}
       <div
-        className={`absolute right-3 z-[1200] flex flex-col divide-y divide-[#DCE7EF] overflow-hidden rounded-[18px] border border-[#DCE7EF] bg-white/95 shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md transition-all lg:top-4 lg:right-4 ${
+        className={`absolute right-3 z-[1200] overflow-hidden rounded-full border border-[#DCE7EF] bg-white/95 shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md transition-all lg:top-4 lg:right-4 ${
           isNavActive ? "top-[124px]" : "top-[74px]"
         }`}
       >
         <button
           onClick={() => setIsometric((v) => !v)}
           title="Alternar vista 3D isométrica"
-          className={`flex h-11 items-center justify-center gap-1.5 px-3.5 text-xs font-bold transition ${
+          className={`flex h-11 items-center justify-center gap-1.5 px-4 text-xs font-bold transition ${
             isometric
               ? "bg-[#0B6E8E] text-white"
               : "text-[#0F1F2B] hover:bg-[#EEF8FC]"
@@ -438,22 +393,9 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
           <Box className="h-4 w-4" />
           {isometric ? "3D" : "2D"}
         </button>
-
-        <button
-          onClick={() => setShowSidewalks((v) => !v)}
-          title="Mostrar ou ocultar calçadas"
-          className={`flex h-11 items-center justify-center gap-1.5 px-3.5 text-xs font-bold transition ${
-            showSidewalks
-              ? "bg-[#EEF8FC] text-[#0B6E8E]"
-              : "text-[#526777] hover:bg-[#F0F5F8]"
-          }`}
-        >
-          <Footprints className="h-4 w-4" />
-          Calçadas
-        </button>
       </div>
 
-      {/* Legenda de Inclinação, Calçadas & Ícones de Obstáculos */}
+      {/* Legenda de Inclinação & Ícones de Obstáculos */}
       <div className="bg-glass-sheet pointer-events-auto absolute bottom-4 left-4 z-[1000] hidden max-w-xs rounded-[20px] p-3.5 text-[11px] text-[#0F1F2B] lg:block">
         <div className="mb-1.5 font-bold text-[#0F1F2B]">Inclinação (NBR 9050)</div>
         <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 font-medium text-[#526777]">
@@ -468,22 +410,6 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
           </span>
           <span className="flex items-center gap-1">
             <span className="h-2.5 w-3 rounded-sm bg-[#DC2626]" /> &gt;8.3% Crítico
-          </span>
-        </div>
-
-        <div className="mb-1 font-bold text-[#0F1F2B]">Calçadas (OpenStreetMap)</div>
-        <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 font-medium text-[#526777]">
-          <span className="flex items-center gap-1">
-            <span className="h-1 w-3.5 rounded-full bg-[#0284C7]" /> Calçada
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="h-0.5 w-3.5 border-b-2 border-dashed border-[#16A34A]" /> Travessia
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="h-1 w-3.5 rounded-full bg-[#DC2626]" /> Escadaria
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="h-0.5 w-3.5 border-b-2 border-dashed border-[#EA4C23]" /> Sem calçada
           </span>
         </div>
 
