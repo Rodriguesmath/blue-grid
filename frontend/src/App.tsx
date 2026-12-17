@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertOctagon, ArrowUpRight, Layers, Navigation, PlusCircle, Sparkles, Trophy, X } from "lucide-react";
+import {
+  AlertOctagon,
+  ArrowUp,
+  CornerUpLeft,
+  CornerUpRight,
+  Flag,
+  Layers,
+  Navigation,
+  PlusCircle,
+  Sparkles,
+  Trophy,
+  X,
+} from "lucide-react";
+import { buildSimPoints } from "./utils/navigation";
 import { calculateRoutes, fetchMapFeatures, reportObstacle, verifyObstacle } from "./api";
 import { CrowdsourcingModal } from "./components/CrowdsourcingModal";
 import { MapView } from "./components/MapView";
@@ -59,6 +72,7 @@ export function App() {
 
   const { activeAlert, triggerAlert, clearAlert, resetSpoken, speak } = useMultimodalAlerts(voiceEnabled);
   const lastLogKeyRef = useRef<string>("");
+  const spokenTurnIdxRef = useRef<Set<number>>(new Set());
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -100,38 +114,14 @@ export function App() {
 
   const activeRoute = routes?.[selectedObjective] || null;
 
-  // Interpola pontos suaves ao longo da rota para navegação fluida
-  const simPoints = useMemo(() => {
-    if (!activeRoute || activeRoute.coordinates.length < 2) return [];
-    const pts: { lat: number; lon: number; slopePct: number; street: string }[] = [];
-    const coords = activeRoute.coordinates;
-    const segs = activeRoute.segments;
-    for (let i = 0; i < coords.length - 1; i++) {
-      const [lat1, lon1] = coords[i];
-      const [lat2, lon2] = coords[i + 1];
-      const slopePct = segs[i]?.slope_pct ?? 0;
-      const street = segs[i]?.street ?? "Via acessível";
-      const steps = 12;
-      for (let s = 0; s < steps; s++) {
-        const t = s / steps;
-        pts.push({
-          lat: lat1 + (lat2 - lat1) * t,
-          lon: lon1 + (lon2 - lon1) * t,
-          slopePct,
-          street,
-        });
-      }
-    }
-    const last = coords[coords.length - 1];
-    const lastStreet = segs[segs.length - 1]?.street ?? "Destino";
-    pts.push({ lat: last[0], lon: last[1], slopePct: 0, street: lastStreet });
-    return pts;
-  }, [activeRoute]);
+  // Interpola pontos suaves com cálculo de manobras e distância até a próxima curva
+  const simPoints = useMemo(() => buildSimPoints(activeRoute), [activeRoute]);
 
   const resetSim = useCallback(() => {
     setIsSimulating(false);
     setSimStep(0);
     lastLogKeyRef.current = "";
+    spokenTurnIdxRef.current.clear();
     resetSpoken();
     setTelemetry({
       speedKmh: 0,
@@ -236,6 +226,16 @@ export function App() {
       };
     } else {
       clearAlert();
+      // Anuncia a próxima curva quando faltar <= 45m
+      if (
+        pt.nextTurn !== "arrive" &&
+        pt.distToNextTurnM > 5 &&
+        pt.distToNextTurnM <= 45 &&
+        !spokenTurnIdxRef.current.has(pt.maneuverIdx)
+      ) {
+        spokenTurnIdxRef.current.add(pt.maneuverIdx);
+        void speak(`Em ${pt.distToNextTurnM} metros, ${pt.nextInstruction}.`);
+      }
     }
 
     setTelemetry((prev) => {
@@ -412,15 +412,25 @@ export function App() {
         {(isSimulating || simStep > 0) && simPoints[simStep] && activeRoute && (
           <div className="absolute top-4 left-1/2 z-[1500] flex w-[92%] max-w-xl -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-emerald-400/50 bg-emerald-950/95 px-4 py-3 text-white shadow-2xl backdrop-blur-md">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950">
-                <ArrowUpRight className="h-6 w-6" />
+              <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl bg-emerald-500 text-slate-950">
+                {simPoints[simStep].nextTurn === "left" ? (
+                  <CornerUpLeft className="h-6 w-6" />
+                ) : simPoints[simStep].nextTurn === "right" ? (
+                  <CornerUpRight className="h-6 w-6" />
+                ) : simPoints[simStep].nextTurn === "arrive" ? (
+                  <Flag className="h-5 w-5" />
+                ) : (
+                  <ArrowUp className="h-6 w-6" />
+                )}
               </div>
               <div className="min-w-0">
                 <div className="truncate text-sm font-bold">
-                  Siga pela {simPoints[simStep].street}
+                  {simPoints[simStep].nextTurn === "arrive"
+                    ? simPoints[simStep].nextInstruction
+                    : `Em ${simPoints[simStep].distToNextTurnM} m • ${simPoints[simStep].nextInstruction}`}
                 </div>
-                <div className="text-xs text-emerald-200">
-                  Inclinação: {simPoints[simStep].slopePct.toFixed(1)}% • Restante:{" "}
+                <div className="truncate text-xs text-emerald-200">
+                  Na {simPoints[simStep].street} • Inclinação {simPoints[simStep].slopePct.toFixed(1)}% • Restante:{" "}
                   {Math.max(0, Math.round(activeRoute.distance_m * (1 - progressPct / 100)))} m
                 </div>
               </div>

@@ -1,5 +1,6 @@
 import { ShieldCheck, TrendingDown, Zap, AlertTriangle, Navigation, Volume2, VolumeX, Pause, RotateCcw } from "lucide-react";
 import type { Landmark, Objective, RouteAccessibility, RouteOption } from "../types";
+import { buildManeuvers } from "../utils/navigation";
 
 interface RoutePlannerProps {
   landmarks: Landmark[];
@@ -145,22 +146,7 @@ export function RoutePlanner({
   onToggleVoice,
 }: RoutePlannerProps) {
   const activeRoute = routes?.[selectedObjective];
-
-  // Agrupa segmentos consecutivos da mesma rua para estilo Google Maps
-  const streetSteps = activeRoute
-    ? activeRoute.segments.reduce<
-        { street: string; distanceM: number; maxSlope: number }[]
-      >((acc, seg) => {
-        const last = acc[acc.length - 1];
-        if (last && last.street === seg.street) {
-          last.distanceM += seg.distance_m;
-          last.maxSlope = Math.max(last.maxSlope, seg.slope_pct);
-        } else {
-          acc.push({ street: seg.street, distanceM: seg.distance_m, maxSlope: seg.slope_pct });
-        }
-        return acc;
-      }, [])
-    : [];
+  const streetSteps = buildManeuvers(activeRoute);
 
   return (
     <div className="space-y-3.5">
@@ -310,7 +296,7 @@ export function RoutePlanner({
               <div key={idx} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/70 px-2.5 py-1.5">
                 <div className="truncate text-slate-200">
                   <span className="mr-1.5 font-bold text-sky-400">{idx + 1}.</span>
-                  {st.street}
+                  {st.instructionAtStart}
                 </div>
                 <div className="shrink-0 text-[11px] text-slate-400">
                   {Math.round(st.distanceM)}m •{" "}
