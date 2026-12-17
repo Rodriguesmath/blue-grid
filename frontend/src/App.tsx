@@ -436,6 +436,7 @@ export function App() {
             selectedObjective={selectedObjective}
             originCoords={originCoords}
             destinationCoords={destinationCoords}
+            isNavActive={isNavActive}
             pickMode={pickMode}
             activeSources={ACTIVE_SOURCES}
             onMapClick={handleMapClick}
