@@ -1,0 +1,62 @@
+[
+  {
+    "id": "obs-1",
+    "title": "Calçada sem rebaixamento (degrau 14cm)",
+    "type": "sem_rampa",
+    "severity": "alta",
+    "source": "cv_streetview",
+    "lat": -7.219293,
+    "lon": -35.885084,
+    "verified_count": 4,
+    "description": "Detectado via Visão Computacional (Street View) próximo à Praça da Bandeira.",
+    "nearest_node_id": "7257061936"
+  },
+  {
+    "id": "obs-2",
+    "title": "Obra bloqueando calçada",
+    "type": "bloqueio",
+    "severity": "bloqueio",
+    "source": "crowdsourcing",
+    "lat": -7.220502,
+    "lon": -35.884118,
+    "verified_count": 7,
+    "description": "Reportado por usuário (Modo Pokémon GO) na Av. Marechal Floriano Peixoto.",
+    "nearest_node_id": "7246734283"
+  },
+  {
+    "id": "obs-3",
+    "title": "Piso irregular / paralelepípedo solto",
+    "type": "piso_irregular",
+    "severity": "media",
+    "source": "robot",
+    "lat": -7.221401,
+    "lon": -35.886499,
+    "verified_count": 3,
+    "description": "Mapeado pelo robô de acessibilidade próximo ao Parque do Povo.",
+    "nearest_node_id": "7207718316"
+  },
+  {
+    "id": "obs-4",
+    "title": "Declive acentuado rumo ao Açude",
+    "type": "rampa_ingreme",
+    "severity": "media",
+    "source": "curated",
+    "lat": -7.22271,
+    "lon": -35.882612,
+    "verified_count": 5,
+    "description": "Trecho validado pela curadoria + DEM topográfico. Cadeira ativa Modo Rampa.",
+    "nearest_node_id": "7257308860"
+  },
+  {
+    "id": "obs-5",
+    "title": "Poste estreitando passagem (< 90cm)",
+    "type": "calcada_estreita",
+    "severity": "alta",
+    "source": "cv_streetview",
+    "lat": -7.218333,
+    "lon": -35.883316,
+    "verified_count": 2,
+    "description": "Detectado por Visão Computacional na Rua Maciel Pinheiro.",
+    "nearest_node_id": "2317170229"
+  }
+]

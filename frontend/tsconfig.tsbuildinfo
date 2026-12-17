@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/api.ts","./src/main.tsx","./src/types.ts","./src/components/CrowdsourcingModal.tsx","./src/components/MapView.tsx","./src/components/RoutePlanner.tsx","./src/components/SmartChairHUD.tsx","./src/hooks/useMultimodalAlerts.ts"],"version":"5.9.3"}
