@@ -339,7 +339,7 @@ export function App() {
       {/* MOBILE TOP BAR (< lg): Header + Chips de Fontes ou HUD Turn-by-Turn Obsidian */}
       <div className="pointer-events-none absolute top-3 right-3 left-3 z-[1300] space-y-2 lg:hidden">
         {isNavActive && currentStep ? (
-          <div className="pointer-events-auto flex items-start gap-2">
+          <div className="bg-anim-slide-down pointer-events-auto flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <ManeuverHudCard
                 variant="obsidian"
@@ -440,7 +440,7 @@ export function App() {
 
       {/* DESKTOP TOP TURN-BY-TURN HUD (lg+): Obsidian Pill flutuante */}
       {isNavActive && currentStep && (
-        <div className="pointer-events-auto absolute top-4 left-[432px] right-48 z-[1300] mx-auto hidden max-w-xl items-start gap-2 lg:flex">
+        <div className="bg-anim-slide-down pointer-events-auto absolute top-4 left-[432px] right-48 z-[1300] mx-auto hidden max-w-xl items-start gap-2 lg:flex">
           <div className="min-w-0 flex-1">
             <ManeuverHudCard
               variant="obsidian"
@@ -661,7 +661,7 @@ export function App() {
 
         {/* Conteúdo completo expandido no mobile */}
         {sheetExpanded && (
-          <div className="mt-3.5 max-h-[68dvh] space-y-3.5 overflow-y-auto pr-0.5 pb-2">
+          <div className="bg-anim-slide-up mt-3.5 max-h-[68dvh] space-y-3.5 overflow-y-auto pr-0.5 pb-2">
             {features && (
               <RoutePlanner
                 landmarks={features.landmarks}
@@ -705,7 +705,7 @@ export function App() {
       {/* Alerta Multimodal Visual (Desktop lg+) */}
       {activeAlert && (
         <div
-          className={`pointer-events-auto absolute bottom-6 left-[432px] right-48 z-[1500] mx-auto hidden max-w-lg items-center gap-3 rounded-[20px] border px-4 py-3 text-white shadow-[0_18px_40px_-10px_rgba(15,23,42,0.36)] backdrop-blur-md lg:flex ${
+          className={`bg-anim-slide-up pointer-events-auto absolute bottom-6 left-[432px] right-48 z-[1500] mx-auto hidden max-w-lg items-center gap-3 rounded-[20px] border px-4 py-3 text-white shadow-[0_18px_40px_-10px_rgba(15,23,42,0.36)] backdrop-blur-md lg:flex ${
             activeAlert.severity === "critical"
               ? "border-[#FCA5A5] bg-[#EA4C23]"
               : activeAlert.severity === "warning"
@@ -723,7 +723,7 @@ export function App() {
 
       {/* Toast XP / Feedback */}
       {toast && (
-        <div className="pointer-events-auto absolute bottom-24 right-4 z-[1500] flex items-center gap-2 rounded-full border border-[#86EFAC] bg-[#16A34A] px-4 py-2 text-xs font-bold text-white shadow-xl">
+        <div className="bg-anim-pop pointer-events-auto absolute bottom-24 right-4 z-[1500] flex items-center gap-2 rounded-full border border-[#86EFAC] bg-[#16A34A] px-4 py-2 text-xs font-bold text-white shadow-xl">
           <Sparkles className="h-4 w-4" />
           {toast}
         </div>

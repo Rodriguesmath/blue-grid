@@ -53,3 +53,88 @@ body,
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Animações Blue Grid */
+@keyframes bg-radar-pulse {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes bg-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bg-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bg-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.bg-chair-radar {
+  animation: bg-radar-pulse 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.bg-anim-slide-down {
+  animation: bg-slide-down 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bg-anim-slide-up {
+  animation: bg-slide-up 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bg-anim-pop {
+  animation: bg-pop-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bg-obstacle-badge {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+.bg-obstacle-badge:hover {
+  transform: scale(1.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-chair-radar,
+  .bg-anim-slide-down,
+  .bg-anim-slide-up,
+  .bg-anim-pop {
+    animation: none !important;
+  }
+  .isometric-map .leaflet-container,
+  .flat-map .leaflet-container {
+    transition: none !important;
+  }
+}

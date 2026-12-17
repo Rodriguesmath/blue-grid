@@ -298,7 +298,7 @@ export function MapView({
       const borderColor = obs.severity === "bloqueio" ? "#fca5a5" : "#ffffff";
       const icon = L.divIcon({
         className: "",
-        html: `<div title="${obs.title}" style="width:28px;height:28px;border-radius:999px;background:${meta.bg};border:2px solid ${borderColor};display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,0.65);">${meta.svg}</div>`,
+        html: `<div class="bg-obstacle-badge" title="${obs.title}" style="width:28px;height:28px;border-radius:999px;background:${meta.bg};border:2px solid ${borderColor};display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,0.45);">${meta.svg}</div>`,
         iconSize: [28, 28],
         iconAnchor: [14, 14],
       });
@@ -347,9 +347,12 @@ export function MapView({
 
     const icon = L.divIcon({
       className: "",
-      html: `<div style="width:28px;height:28px;border-radius:999px;background:#0ea5e9;border:3px solid #ffffff;box-shadow:0 0 16px #38bdf8;display:flex;align-items:center;justify-content:center;font-size:14px;">♿</div>`,
-      iconSize: [28, 28],
-      iconAnchor: [14, 14],
+      html: `<div style="position:relative;width:32px;height:32px;display:flex;align-items:center;justify-content:center;">
+        <span class="bg-chair-radar" style="position:absolute;inset:0;border-radius:999px;background:rgba(14,165,233,0.45);"></span>
+        <div style="position:relative;width:28px;height:28px;border-radius:999px;background:#0B6E8E;border:3px solid #ffffff;box-shadow:0 4px 14px rgba(11,110,142,0.55);display:flex;align-items:center;justify-content:center;font-size:14px;">♿</div>
+      </div>`,
+      iconSize: [32, 32],
+      iconAnchor: [16, 16],
     });
     L.marker(chairPosition, { icon, zIndexOffset: 1000 }).addTo(group);
     if (isometric) {
