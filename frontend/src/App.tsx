@@ -68,9 +68,12 @@ export function App() {
   const loadFeatures = useCallback(async () => {
     const data = await fetchMapFeatures();
     setFeatures(data);
-    if (!originId && data.landmarks.length >= 3) {
-      setOriginId(data.landmarks[0].node_id); // Praça da Bandeira
-      setDestinationId(data.landmarks[2].node_id); // Açude Velho
+    if (!originId && data.landmarks.length >= 2) {
+      const byId = Object.fromEntries(data.landmarks.map((lm) => [lm.id, lm.node_id]));
+      // Par em que as três rotas divergem de verdade (subida até Maciel Pinheiro):
+      // a mais rápida fica mais tempo na pista; a mais segura desvia e custa mais esforço.
+      setOriginId(byId.acude_velho ?? data.landmarks[0].node_id);
+      setDestinationId(byId.maciel_pinheiro ?? data.landmarks[data.landmarks.length - 1].node_id);
     }
   }, [originId]);
 
@@ -282,7 +285,7 @@ export function App() {
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100 md:flex-row">
       {/* Sidebar Esquerda */}
-      <aside className="z-10 flex w-full flex-col gap-4 overflow-y-auto border-b border-slate-800 bg-slate-950/95 p-4 md:h-full md:w-[390px] md:border-r md:border-b-0">
+      <aside className="z-10 flex max-h-[58vh] w-full flex-col gap-4 overflow-y-auto border-b border-slate-800 bg-slate-950/95 p-4 md:h-full md:max-h-full md:w-[390px] md:border-r md:border-b-0">
         {/* Header Blue Grid */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -378,7 +381,7 @@ export function App() {
       </aside>
 
       {/* Área do Mapa */}
-      <main className="relative flex-1">
+      <main className="relative min-h-[42vh] flex-1 overflow-hidden md:min-h-0">
         {features ? (
           <MapView
             center={features.center}

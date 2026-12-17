@@ -41,6 +41,18 @@ export interface MapFeatures {
   edges: MapEdge[];
 }
 
+export interface RouteAccessibility {
+  street_share_pct: number;
+  effort_index: number;
+  effort_label: string;
+  effort_score: number;
+  calories_kcal: number;
+  calories_is_estimate: boolean;
+  climb_m: number;
+  missing_ramp_crossings: number;
+  assumed_user_mass_kg: number;
+}
+
 export interface RouteOption {
   objective: Objective;
   node_ids: string[];
@@ -58,7 +70,9 @@ export interface RouteOption {
     slope_pct: number;
     source: DataSource;
     has_ramp: boolean;
+    on_street_fraction: number;
   }[];
+  accessibility: RouteAccessibility;
 }
 
 export interface MultimodalAlert {
