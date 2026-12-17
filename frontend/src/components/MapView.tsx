@@ -117,7 +117,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
   ref
 ) {
   const [isometric, setIsometric] = useState(false);
-  const [showSidewalks, setShowSidewalks] = useState(true);
+  const [showSidewalks, setShowSidewalks] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layersRef = useRef<{
@@ -281,24 +281,9 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     });
   }, [edges, activeSources, showSidewalks]);
 
-  // Camada de arestas colorida pela inclinação real (NBR 9050)
+  // Mantém o mapa base limpo (sem pintar as 924 ruas de fundo); inclinação aparece na rota ativa e calçadas sob demanda
   useEffect(() => {
-    const group = layersRef.current?.edges;
-    if (!group) return;
-    group.clearLayers();
-
-    edges.forEach((edge) => {
-      const enabled = activeSources[edge.source];
-      L.polyline(edge.coords, {
-        color: slopeColor(edge.slope_pct),
-        weight: enabled ? 2.5 : 1.5,
-        opacity: enabled ? 0.45 : 0.12,
-      })
-        .bindTooltip(`${edge.street} • Inclinação ${edge.slope_pct}% • Fonte: ${edge.source}`, {
-          sticky: true,
-        })
-        .addTo(group);
-    });
+    layersRef.current?.edges.clearLayers();
   }, [edges, activeSources]);
 
   // Camada de rotas calculadas (rota ativa colorida segmento a segmento pela inclinação)
@@ -314,21 +299,11 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
       if (!r || r.coordinates.length < 2) return;
       if (obj !== selectedObjective) {
         L.polyline(r.coordinates, {
-          color: "#94a3b8",
-          weight: 3,
+          color: "#64748b",
+          weight: 4,
           opacity: 0.45,
-          dashArray: "6 8",
+          dashArray: "7 8",
         }).addTo(group);
-
-        // Pill discreta de ETA na rota alternativa (width: max-content para nunca colapsar)
-        const mid = r.coordinates[Math.floor(r.coordinates.length / 2)];
-        const altIcon = L.divIcon({
-          className: "",
-          html: `<div style="display:inline-flex;align-items:center;width:max-content;transform:translate(-50%,-50%);background:#FFFFFF;border:1.5px solid #DCE7EF;color:#0F1F2B;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.2;white-space:nowrap;box-shadow:0 4px 12px rgba(12,51,68,0.16);">${r.eta_minutes} min</div>`,
-          iconSize: [0, 0],
-          iconAnchor: [0, 0],
-        });
-        L.marker(mid, { icon: altIcon, interactive: false, zIndexOffset: 500 }).addTo(group);
       }
     });
 
@@ -353,16 +328,6 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
           .bindTooltip(`${segStreet} • Inclinação: ${segSlope}%`, { sticky: true })
           .addTo(group);
       }
-
-      // Pill destacada de ETA na rota ativa (width: max-content para nunca colapsar)
-      const midActive = active.coordinates[Math.floor(active.coordinates.length / 2)];
-      const activeIcon = L.divIcon({
-        className: "",
-        html: `<div style="display:inline-flex;align-items:center;width:max-content;transform:translate(-50%,-50%);background:#0C3344;border:2px solid #FFFFFF;color:#FFFFFF;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;line-height:1.2;white-space:nowrap;box-shadow:0 6px 16px rgba(12,51,68,0.32);">${active.eta_minutes} min · ${active.max_slope_pct.toFixed(1)}%</div>`,
-        iconSize: [0, 0],
-        iconAnchor: [0, 0],
-      });
-      L.marker(midActive, { icon: activeIcon, interactive: false, zIndexOffset: 600 }).addTo(group);
     }
   }, [routes, selectedObjective]);
 
