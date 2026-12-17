@@ -389,7 +389,11 @@ export function App() {
         const startPose = sampleRouteAtDistance(timeline, 0);
         setNavPose(startPose);
         mapViewRef.current?.updateUserPose(startPose.lat, startPose.lon, startPose.headingDeg);
+        mapViewRef.current?.startNavigationCamera(startPose.lat, startPose.lon);
         speak(`Navegação iniciada. Siga pela ${startPose.street}.`, "nav");
+      } else {
+        const resumePose = sampleRouteAtDistance(timeline, distTraveledRef.current);
+        mapViewRef.current?.startNavigationCamera(resumePose.lat, resumePose.lon);
       }
     }
     setIsSimulating(starting);
@@ -411,6 +415,7 @@ export function App() {
       const startPose = sampleRouteAtDistance(chosenTimeline, 0);
       setNavPose(startPose);
       mapViewRef.current?.updateUserPose(startPose.lat, startPose.lon, startPose.headingDeg);
+      mapViewRef.current?.startNavigationCamera(startPose.lat, startPose.lon);
       speak(`Navegação iniciada. Siga pela ${startPose.street}.`, "nav");
     }
     setIsSimulating(true);

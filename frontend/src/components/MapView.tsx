@@ -5,6 +5,7 @@ import type { DataSource, Landmark, MapEdge, Objective, Obstacle, RouteOption } 
 
 export interface MapViewHandle {
   updateUserPose: (lat: number, lon: number, headingDeg: number) => void;
+  startNavigationCamera: (lat: number, lon: number) => void;
   clearUserPose: () => void;
 }
 
@@ -191,13 +192,22 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
         }
       }
 
-      if (isometricRef.current) {
-        const now = performance.now();
-        if (now - lastPanAtRef.current > 450) {
-          lastPanAtRef.current = now;
-          mapRef.current?.panTo([lat, lon], { animate: true, duration: 0.42 });
-        }
+      const now = performance.now();
+      if (now - lastPanAtRef.current > 360) {
+        lastPanAtRef.current = now;
+        mapRef.current?.panTo([lat, lon], { animate: true, duration: 0.35 });
       }
+    },
+    startNavigationCamera(lat: number, lon: number) {
+      setIsometric(true);
+      const map = mapRef.current;
+      if (!map) return;
+      map.invalidateSize({ animate: false });
+      map.setView([lat, lon], Math.max(map.getZoom(), 18), { animate: true });
+      window.setTimeout(() => {
+        map.invalidateSize({ animate: false });
+        map.panTo([lat, lon], { animate: false });
+      }, 300);
     },
     clearUserPose() {
       const group = layersRef.current?.chair;
