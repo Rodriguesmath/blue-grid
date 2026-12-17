@@ -143,5 +143,30 @@ export function useMultimodalAlerts(voiceEnabled: boolean) {
     stopCurrentAudio();
   }, [stopCurrentAudio]);
 
-  return { activeAlert, triggerAlert, clearAlert, resetSpoken, speak };
+  const prefetch = useCallback(
+    (texts: string[]) => {
+      if (!voiceEnabled || typeof window === "undefined") return;
+      const unique = Array.from(new Set(texts.map(normalizeSpeechText).filter(Boolean)));
+
+      // Pré-carrega em segundo plano (concorrência baixa para não pesar)
+      void (async () => {
+        for (const cleanText of unique) {
+          if (blobCacheRef.current.has(cleanText)) continue;
+          try {
+            const res = await fetch(`/api/tts?text=${encodeURIComponent(cleanText)}`);
+            if (!res.ok) continue;
+            const blob = await res.blob();
+            if (!blobCacheRef.current.has(cleanText) && blobCacheRef.current.size < 120) {
+              blobCacheRef.current.set(cleanText, URL.createObjectURL(blob));
+            }
+          } catch {
+            // Ignora falha silenciosa no prefetch
+          }
+        }
+      })();
+    },
+    [voiceEnabled]
+  );
+
+  return { activeAlert, triggerAlert, clearAlert, resetSpoken, speak, prefetch };
 }

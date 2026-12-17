@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { ManeuverHudCard } from "./design-kit/components/ManeuverHudCard";
-import { buildSimPoints } from "./utils/navigation";
+import { buildManeuvers, buildSimPoints, turnText } from "./utils/navigation";
 import { calculateRoutes, fetchMapFeatures, fetchNearestPlace, reportObstacle, verifyObstacle } from "./api";
 import type { PlaceOption } from "./api";
 import { CrowdsourcingModal } from "./components/CrowdsourcingModal";
@@ -87,7 +87,8 @@ export function App() {
     logs: [],
   });
 
-  const { activeAlert, triggerAlert, clearAlert, resetSpoken, speak } = useMultimodalAlerts(voiceEnabled);
+  const { activeAlert, triggerAlert, clearAlert, resetSpoken, speak, prefetch } =
+    useMultimodalAlerts(voiceEnabled);
   const lastLogKeyRef = useRef<string>("");
   const spokenTurnIdxRef = useRef<Set<number>>(new Set());
 
@@ -133,6 +134,26 @@ export function App() {
 
   // Interpola pontos suaves com cálculo de manobras e distância até a próxima curva
   const simPoints = useMemo(() => buildSimPoints(activeRoute), [activeRoute]);
+
+  // Pré-carrega em background todos os áudios de curvas e obstáculos da rota ativa (latência 0 ms na navegação)
+  useEffect(() => {
+    if (!activeRoute || !voiceEnabled) return;
+    const maneuvers = buildManeuvers(activeRoute);
+    const phrases: string[] = [];
+    if (maneuvers.length > 0) {
+      phrases.push(`Navegação iniciada. Siga pela ${maneuvers[0].street}.`);
+    }
+    for (const m of maneuvers) {
+      if (m.turnAtEnd !== "arrive" && m.nextStreet) {
+        phrases.push(`Em 40 metros, ${turnText(m.turnAtEnd, m.nextStreet)}.`);
+      }
+    }
+    for (const obs of activeRoute.obstacles_on_route) {
+      phrases.push(`Atenção: ${obs.title} à frente. Reduzindo velocidade da cadeira.`);
+    }
+    phrases.push("Você chegou ao seu destino com segurança pelo Blue Grid.");
+    prefetch(phrases);
+  }, [activeRoute, voiceEnabled, prefetch]);
 
   const resetSim = useCallback(() => {
     setIsSimulating(false);
@@ -215,7 +236,7 @@ export function App() {
           distanceM: distRound,
           source: closestObs.source,
         },
-        `Atenção: ${closestObs.title} a ${distRound} metros. Reduzindo velocidade da cadeira.`
+        `Atenção: ${closestObs.title} à frente. Reduzindo velocidade da cadeira.`
       );
       newLog = {
         key: `obs-${closestObs.id}`,
@@ -243,7 +264,7 @@ export function App() {
       };
     } else {
       clearAlert();
-      // Anuncia a próxima curva quando faltar <= 45m
+      // Anuncia a próxima curva quando faltar <= 45m (usa frase pré-carregada de 40 metros -> latência 0 ms)
       if (
         pt.nextTurn !== "arrive" &&
         pt.distToNextTurnM > 5 &&
@@ -251,7 +272,7 @@ export function App() {
         !spokenTurnIdxRef.current.has(pt.maneuverIdx)
       ) {
         spokenTurnIdxRef.current.add(pt.maneuverIdx);
-        void speak(`Em ${pt.distToNextTurnM} metros, ${pt.nextInstruction}.`);
+        void speak(`Em 40 metros, ${pt.nextInstruction}.`);
       }
     }
 
