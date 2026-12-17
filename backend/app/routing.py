@@ -8,7 +8,7 @@ from typing import Literal
 
 import networkx as nx
 
-from app.metrics import street_share_fraction, summarize_accessibility
+from app.metrics import street_share_fraction, summarize_accessibility, estimate_eta_minutes
 
 Objective = Literal["menor_inclinacao", "mais_segura", "mais_rapida"]
 
@@ -166,9 +166,7 @@ class BlueGridRouter:
             elevation_profile[-1]["distance_m"] = round(total_dist, 1)
 
         avg_slope = round(avg_slope_acc / total_dist, 2) if total_dist > 0 else 0.0
-        # Velocidade média cadeira motorizada ~4.5 km/h (1.25 m/s), reduzida em subidas
-        eff_speed_ms = max(0.7, 1.35 - (avg_slope * 0.05))
-        eta_min = max(1, round((total_dist / eff_speed_ms) / 60.0))
+        eta_min = estimate_eta_minutes(samples)
 
         nearby_obstacles = self._obstacles_near_path(coords)
         accessibility = summarize_accessibility(samples)

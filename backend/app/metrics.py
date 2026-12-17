@@ -237,3 +237,53 @@ def summarize_accessibility(
         "missing_ramp_crossings": missing_ramps,
         "assumed_user_mass_kg": assumed_mass,
     }
+
+
+# Velocidade média urbana em cadeira manual no plano com piso bom (~3,6 km/h).
+BASE_WHEELCHAIR_SPEED_MS = 1.00
+SURFACE_SPEED_FACTOR = {
+    5: 1.00,
+    4: 0.96,
+    3: 0.86,
+    2: 0.70,
+    1: 0.55,
+}
+
+
+def estimate_eta_minutes(segments: list[dict]) -> int:
+    """Estima o tempo real (min) considerando subida/descida, piso, largura, rampas e obstáculos."""
+    total_seconds = 0.0
+    for seg in segments:
+        dist = float(seg.get("distance_m", 0.0))
+        if dist <= 0:
+            continue
+        delta_h = float(seg.get("elevation_delta_m", 0.0))
+        grade = delta_h / dist
+
+        if grade > 0:
+            # Subida reduz bastante a velocidade em cadeira manual
+            slope_factor = max(0.38, 1.0 - grade * 5.0)
+        elif grade > -0.04:
+            # Descida leve ajuda ligeiramente
+            slope_factor = 1.05
+        else:
+            # Descida acentuada exige frenagem/controle
+            slope_factor = max(0.68, 1.0 + grade * 3.0)
+
+        quality = max(1, min(5, int(round(float(seg.get("surface_quality", 3))))))
+        surface_factor = SURFACE_SPEED_FACTOR.get(quality, 0.86)
+        width_factor = 0.88 if float(seg.get("width_m", 1.5)) < 1.35 else 1.0
+
+        speed_ms = max(0.28, BASE_WHEELCHAIR_SPEED_MS * slope_factor * surface_factor * width_factor)
+        total_seconds += dist / speed_ms
+
+        # Penalidades reais de manobra urbana
+        if not bool(seg.get("has_ramp", True)):
+            total_seconds += 10.0
+        penalty = float(seg.get("obstacle_penalty", 1.0))
+        if penalty >= 8.0:
+            total_seconds += 16.0
+        elif penalty >= 2.5:
+            total_seconds += 8.0
+
+    return max(1, int(round(total_seconds / 60.0)))
