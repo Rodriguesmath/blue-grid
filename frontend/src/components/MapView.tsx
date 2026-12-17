@@ -277,7 +277,7 @@ export function MapView({
     landmarks.forEach((lm) => {
       const icon = L.divIcon({
         className: "",
-        html: `<div style="background:#0f172a;border:2px solid #38bdf8;color:#e2e8f0;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.5);">${lm.name}</div>`,
+        html: `<div style="background:#FFFFFF;border:2px solid #0B6E8E;color:#0F1F2B;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 14px rgba(12,51,68,0.18);">${lm.name}</div>`,
         iconSize: [0, 0],
         iconAnchor: [40, 12],
       });
@@ -369,10 +369,10 @@ export function MapView({
       <div className="absolute top-4 right-4 z-[1200] flex flex-col gap-2">
         <button
           onClick={() => setIsometric((v) => !v)}
-          className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold shadow-lg backdrop-blur-md transition ${
+          className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md transition ${
             isometric
-              ? "border-sky-400 bg-sky-500 text-slate-950"
-              : "border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-900"
+              ? "border-[#0B6E8E] bg-[#0B6E8E] text-white"
+              : "border-[#DCE7EF] bg-white/95 text-[#0F1F2B] hover:bg-[#EEF8FC]"
           }`}
         >
           <Box className="h-4 w-4" />
@@ -381,10 +381,10 @@ export function MapView({
 
         <button
           onClick={() => setShowSidewalks((v) => !v)}
-          className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold shadow-lg backdrop-blur-md transition ${
+          className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md transition ${
             showSidewalks
-              ? "border-cyan-400/60 bg-cyan-950/90 text-cyan-200"
-              : "border-slate-700 bg-slate-950/90 text-slate-400 hover:bg-slate-900"
+              ? "border-[#0B6E8E]/40 bg-[#EEF8FC]/95 text-[#0B6E8E]"
+              : "border-[#DCE7EF] bg-white/95 text-[#526777] hover:bg-[#F0F5F8]"
           }`}
         >
           <Footprints className="h-4 w-4" />
@@ -393,38 +393,38 @@ export function MapView({
       </div>
 
       {/* Legenda de Inclinação, Calçadas & Ícones de Obstáculos */}
-      <div className="pointer-events-auto absolute bottom-4 left-4 z-[1000] max-w-xs rounded-xl border border-slate-700/80 bg-slate-950/90 p-3 text-[11px] text-slate-200 shadow-xl backdrop-blur-md">
-        <div className="mb-1.5 font-bold text-slate-100">Inclinação (NBR 9050)</div>
-        <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1">
+      <div className="bg-glass-sheet pointer-events-auto absolute bottom-4 left-4 z-[1000] max-w-xs rounded-[20px] p-3.5 text-[11px] text-[#0F1F2B]">
+        <div className="mb-1.5 font-bold text-[#0F1F2B]">Inclinação (NBR 9050)</div>
+        <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 font-medium text-[#526777]">
           <span className="flex items-center gap-1">
-            <span className="h-2.5 w-3 rounded-sm bg-green-500" /> ≤3% Plano
+            <span className="h-2.5 w-3 rounded-sm bg-[#16A34A]" /> ≤3% Plano
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-2.5 w-3 rounded-sm bg-sky-400" /> 3–5% Leve
+            <span className="h-2.5 w-3 rounded-sm bg-[#0284C7]" /> 3–5% Leve
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-2.5 w-3 rounded-sm bg-amber-500" /> 5–8.3% Rampa
+            <span className="h-2.5 w-3 rounded-sm bg-[#D97706]" /> 5–8.3% Rampa
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-2.5 w-3 rounded-sm bg-red-500" /> &gt;8.3% Crítico
-          </span>
-        </div>
-
-        <div className="mb-1 font-bold text-slate-100">Calçadas</div>
-        <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1">
-          <span className="flex items-center gap-1">
-            <span className="h-0.5 w-3.5 bg-cyan-400" /> Acessível
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="h-0.5 w-3.5 border-b-2 border-dashed border-amber-500" /> Estreita/Piso
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="h-0.5 w-3.5 border-b-2 border-dashed border-orange-500" /> Sem rampa
+            <span className="h-2.5 w-3 rounded-sm bg-[#DC2626]" /> &gt;8.3% Crítico
           </span>
         </div>
 
-        <div className="mb-1 font-bold text-slate-100">Obstáculos</div>
-        <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+        <div className="mb-1 font-bold text-[#0F1F2B]">Calçadas</div>
+        <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 font-medium text-[#526777]">
+          <span className="flex items-center gap-1">
+            <span className="h-0.5 w-3.5 bg-[#0284C7]" /> Acessível
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="h-0.5 w-3.5 border-b-2 border-dashed border-[#D97706]" /> Estreita/Piso
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="h-0.5 w-3.5 border-b-2 border-dashed border-[#EA4C23]" /> Sem rampa
+          </span>
+        </div>
+
+        <div className="mb-1 font-bold text-[#0F1F2B]">Obstáculos</div>
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1 font-medium text-[#526777]">
           {Object.entries(OBSTACLE_ICONS).map(([key, item]) => (
             <div key={key} className="flex items-center gap-1.5">
               <span
@@ -439,7 +439,7 @@ export function MapView({
       </div>
 
       {reportMode && (
-        <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-[1000] rounded-full bg-purple-600/95 px-4 py-2 text-xs font-semibold text-white shadow-lg ring-2 ring-purple-300">
+        <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-[1000] rounded-full bg-[#7C3AED] px-4 py-2 text-xs font-bold text-white shadow-lg ring-2 ring-purple-200">
           Modo Pokémon GO ativo: clique no mapa para reportar um obstáculo (+25 XP)
         </div>
       )}

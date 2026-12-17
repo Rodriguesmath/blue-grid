@@ -1,0 +1,91 @@
+/* ==========================================================================
+   Blue Grid Design Kit — Tokens CSS (Tailwind v4 + CSS Custom Properties)
+   Baseado nas referências visuais (referencia/*.png) + Regras de Negócio
+   Campina Grande (PB) • NBR 9050 • Cadeira Inteligente • Crowdsourcing XP
+   ========================================================================== */
+
+@theme {
+  /* Tipografia */
+  --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Marca Blue Grid (síntese imagem3 + imagem4) */
+  --color-bg-ocean-50: #eef8fc;
+  --color-bg-ocean-100: #d6eef7;
+  --color-bg-ocean-200: #b0ddf0;
+  --color-bg-ocean-500: #0ea5e9;
+  --color-bg-ocean-600: #0b6e8e;
+  --color-bg-ocean-700: #095873;
+  --color-bg-ocean-900: #0c3344;
+
+  /* Superfícies & Mapa Diurno (imagem3 + imagem4) */
+  --color-bg-canvas: #f4f8fb;
+  --color-bg-surface: #ffffff;
+  --color-bg-surface-muted: #f0f5f8;
+  --color-bg-border: #dce7ef;
+  --color-bg-ink: #0f1f2b;
+  --color-bg-ink-muted: #526777;
+
+  /* HUD Escuro & Contraste Máximo (imagem2 + imagem4) */
+  --color-bg-hud: #181a1e;
+  --color-bg-hud-elevated: #252830;
+  --color-bg-coral: #ea4c23;
+
+  /* Semântica NBR 9050 (Inclinação Real SRTM 30m) */
+  --color-nbr-flat: #16a34a;
+  --color-nbr-mild: #0284c7;
+  --color-nbr-ramp: #d97706;
+  --color-nbr-critical: #dc2626;
+
+  /* Gamificação & Ecossistema */
+  --color-xp-purple: #7c3aed;
+  --color-source-curated: #0284c7;
+  --color-source-crowd: #7c3aed;
+  --color-source-cv: #d97706;
+  --color-source-robot: #059669;
+
+  /* Raios (linguagem orgânica das referências) */
+  --radius-sheet: 1.75rem;   /* 28px */
+  --radius-card: 1.375rem;   /* 22px */
+  --radius-subcard: 1rem;    /* 16px */
+  --radius-badge: 0.875rem;  /* 14px */
+  --radius-pill: 9999px;
+
+  /* Elevações */
+  --shadow-floating: 0 12px 32px -6px rgba(12, 51, 68, 0.16), 0 4px 12px -2px rgba(12, 51, 68, 0.08);
+  --shadow-hud: 0 18px 40px -10px rgba(15, 23, 42, 0.36);
+  --shadow-sheet: 0 -10px 36px -8px rgba(12, 51, 68, 0.18);
+  --shadow-chip: 0 4px 14px rgba(12, 51, 68, 0.10);
+}
+
+:root {
+  /* Superfícies translúcidas (frosted glass inspirado na imagem2 & imagem3) */
+  --bg-glass-light: rgba(255, 255, 255, 0.88);
+  --bg-glass-light-border: rgba(255, 255, 255, 0.72);
+  --bg-glass-dock: rgba(16, 44, 58, 0.82);
+  --bg-glass-dock-tile: rgba(255, 255, 255, 0.12);
+  --bg-glass-dock-border: rgba(255, 255, 255, 0.22);
+
+  /* Alvo de toque acessível mínimo para uso em movimento na cadeira */
+  --bg-touch-min: 48px;
+}
+
+.bg-glass-sheet {
+  background: var(--bg-glass-light);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--bg-glass-light-border);
+  box-shadow: var(--shadow-floating);
+}
+
+.bg-glass-dock {
+  background: linear-gradient(155deg, rgba(14, 52, 70, 0.88), rgba(20, 38, 49, 0.84));
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--bg-glass-dock-border);
+  box-shadow: var(--shadow-hud);
+}
+
+.bg-tabular {
+  font-variant-numeric: tabular-nums;
+}

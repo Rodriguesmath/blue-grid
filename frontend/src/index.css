@@ -1,20 +1,36 @@
 @import "tailwindcss";
+@import "./design-kit/tokens.css";
 
 html,
 body,
 #root {
   height: 100%;
+  height: 100dvh;
   margin: 0;
+  overscroll-behavior: none;
 }
 
 .leaflet-container {
   height: 100%;
   width: 100%;
-  background: #0f172a;
+  background: #e8f4fa;
+  font-family: var(--font-sans);
 }
 
+/* Mapa diurno de alta legibilidade outdoor (ref. imagem3.png & imagem4.png) */
 .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(75%);
+  filter: saturate(88%) brightness(102%) contrast(96%);
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 20px !important;
+  box-shadow: 0 14px 34px -8px rgba(12, 51, 68, 0.24) !important;
+  border: 1px solid #dce7ef;
+  padding: 4px;
+}
+
+.leaflet-popup-tip {
+  box-shadow: none !important;
 }
 
 .isometric-map .leaflet-container {
@@ -27,4 +43,13 @@ body,
   transform: perspective(1050px) rotateX(0deg) rotateZ(0deg) scale(1);
   transform-origin: center center;
   transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Scrollbar discreta para chips horizontais mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertOctagon,
-  ArrowUp,
-  CornerUpLeft,
-  CornerUpRight,
-  Flag,
   Layers,
   Navigation,
   PlusCircle,
@@ -12,6 +8,7 @@ import {
   Trophy,
   X,
 } from "lucide-react";
+import { ManeuverHudCard } from "./design-kit/components/ManeuverHudCard";
 import { buildSimPoints } from "./utils/navigation";
 import { calculateRoutes, fetchMapFeatures, reportObstacle, verifyObstacle } from "./api";
 import { CrowdsourcingModal } from "./components/CrowdsourcingModal";
@@ -286,23 +283,23 @@ export function App() {
   const progressPct = simPoints.length > 1 ? (simStep / (simPoints.length - 1)) * 100 : 0;
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100 md:flex-row">
-      {/* Sidebar Esquerda */}
-      <aside className="z-10 flex max-h-[58vh] w-full flex-col gap-4 overflow-y-auto border-b border-slate-800 bg-slate-950/95 p-4 md:h-full md:max-h-full md:w-[390px] md:border-r md:border-b-0">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#F4F8FB] text-[#0F1F2B] md:flex-row">
+      {/* Sidebar Esquerda (Design Kit Diurno) */}
+      <aside className="z-10 flex max-h-[58vh] w-full flex-col gap-3.5 overflow-y-auto border-b border-[#DCE7EF] bg-white/95 p-4 shadow-[0_12px_32px_-6px_rgba(12,51,68,0.10)] backdrop-blur-md md:h-full md:max-h-full md:w-[400px] md:border-r md:border-b-0">
         {/* Header Blue Grid */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500 text-slate-950 shadow-lg shadow-sky-500/30">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[14px] bg-[#0B6E8E] text-white shadow-md">
               <Navigation className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-white">Blue Grid</h1>
-              <p className="text-[11px] text-sky-400">Centro de Campina Grande • PB</p>
+              <h1 className="text-lg font-extrabold tracking-tight text-[#0F1F2B]">Blue Grid</h1>
+              <p className="text-[11px] font-semibold text-[#0B6E8E]">Centro de Campina Grande • PB</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-full border border-purple-500/40 bg-purple-500/15 px-3 py-1 text-xs font-bold text-purple-300">
-            <Trophy className="h-3.5 w-3.5 text-purple-400" />
+          <div className="flex items-center gap-1.5 rounded-full border border-[#DDD6FE] bg-[#F3E8FF] px-3 py-1 text-xs font-bold text-[#7C3AED]">
+            <Trophy className="h-3.5 w-3.5" />
             {xp} XP
           </div>
         </div>
@@ -330,6 +327,13 @@ export function App() {
                 void speak(`Navegação iniciada. Siga pela ${simPoints[0].street}.`, "critical");
               }
             }}
+            onStartObjective={(obj) => {
+              setSelectedObjective(obj);
+              setIsSimulating(true);
+              if (simPoints.length > 0) {
+                void speak(`Navegação iniciada. Siga pela ${simPoints[0].street}.`, "critical");
+              }
+            }}
             onResetNav={resetSim}
             onToggleSpeed={() => setSimSpeed((s) => (s === 1 ? 2 : 1))}
             onToggleVoice={() => setVoiceEnabled((v) => !v)}
@@ -339,10 +343,10 @@ export function App() {
         {/* Ação Pokémon GO */}
         <button
           onClick={() => setReportMode((v) => !v)}
-          className={`flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
+          className={`flex w-full items-center justify-center gap-2 rounded-full border px-4 py-2.5 text-xs font-bold transition ${
             reportMode
-              ? "border-purple-400 bg-purple-600 text-white shadow-lg shadow-purple-500/30"
-              : "border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20"
+              ? "border-[#7C3AED] bg-[#7C3AED] text-white shadow-md"
+              : "border-[#DDD6FE] bg-[#F3E8FF] text-[#7C3AED] hover:bg-[#EDE9FE]"
           }`}
         >
           <PlusCircle className="h-4 w-4" />
@@ -353,18 +357,18 @@ export function App() {
         <SmartChairHUD telemetry={telemetry} />
 
         {/* Camadas do Ecossistema */}
-        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            <Layers className="h-3.5 w-3.5 text-sky-400" />
+        <div className="rounded-[18px] border border-[#DCE7EF] bg-white p-3">
+          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#526777]">
+            <Layers className="h-3.5 w-3.5 text-[#0B6E8E]" />
             Fontes de Dados do Ecossistema
           </div>
           <div className="grid grid-cols-2 gap-1.5 text-[11px]">
             {(
               [
-                { key: "curated", label: "Curadoria", dot: "bg-sky-400" },
-                { key: "crowdsourcing", label: "Crowdsourcing", dot: "bg-purple-400" },
-                { key: "cv_streetview", label: "CV Street View", dot: "bg-amber-400" },
-                { key: "robot", label: "Robô / Topo", dot: "bg-emerald-400" },
+                { key: "curated", label: "Curadoria", dot: "bg-[#0284C7]" },
+                { key: "crowdsourcing", label: "Crowdsourcing", dot: "bg-[#7C3AED]" },
+                { key: "cv_streetview", label: "CV Street View", dot: "bg-[#D97706]" },
+                { key: "robot", label: "Robô / Topo", dot: "bg-[#059669]" },
               ] as const
             ).map((item) => (
               <button
@@ -372,10 +376,10 @@ export function App() {
                 onClick={() =>
                   setActiveSources((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
                 }
-                className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition ${
+                className={`flex items-center gap-2 rounded-[12px] border px-2.5 py-1.5 text-left font-medium transition ${
                   activeSources[item.key]
-                    ? "border-slate-700 bg-slate-800/80 text-slate-200"
-                    : "border-slate-800/60 bg-slate-950/40 text-slate-500"
+                    ? "border-[#DCE7EF] bg-[#F0F5F8] text-[#0F1F2B]"
+                    : "border-[#F0F5F8] bg-white text-[#94A3B8]"
                 }`}
               >
                 <span className={`h-2 w-2 rounded-full ${item.dot}`} />
@@ -408,66 +412,65 @@ export function App() {
           </div>
         )}
 
-        {/* Banner de Navegação Turn-by-Turn (Estilo Google Maps) */}
+        {/* Banner de Navegação Turn-by-Turn (Design Kit ManeuverHudCard #181A1E) */}
         {(isSimulating || simStep > 0) && simPoints[simStep] && activeRoute && (
-          <div className="absolute top-4 left-1/2 z-[1500] flex w-[92%] max-w-xl -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-emerald-400/50 bg-emerald-950/95 px-4 py-3 text-white shadow-2xl backdrop-blur-md">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl bg-emerald-500 text-slate-950">
-                {simPoints[simStep].nextTurn === "left" ? (
-                  <CornerUpLeft className="h-6 w-6" />
-                ) : simPoints[simStep].nextTurn === "right" ? (
-                  <CornerUpRight className="h-6 w-6" />
-                ) : simPoints[simStep].nextTurn === "arrive" ? (
-                  <Flag className="h-5 w-5" />
-                ) : (
-                  <ArrowUp className="h-6 w-6" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-sm font-bold">
-                  {simPoints[simStep].nextTurn === "arrive"
-                    ? simPoints[simStep].nextInstruction
-                    : `Em ${simPoints[simStep].distToNextTurnM} m • ${simPoints[simStep].nextInstruction}`}
-                </div>
-                <div className="truncate text-xs text-emerald-200">
-                  Na {simPoints[simStep].street} • Inclinação {simPoints[simStep].slopePct.toFixed(1)}% • Restante:{" "}
-                  {Math.max(0, Math.round(activeRoute.distance_m * (1 - progressPct / 100)))} m
-                </div>
-              </div>
+          <div className="absolute top-4 left-1/2 z-[1500] flex w-[92%] max-w-xl -translate-x-1/2 items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <ManeuverHudCard
+                variant="obsidian"
+                distanceM={
+                  simPoints[simStep].nextTurn === "arrive"
+                    ? 0
+                    : simPoints[simStep].distToNextTurnM
+                }
+                instruction={simPoints[simStep].nextInstruction}
+                streetName={simPoints[simStep].street}
+                slopePct={simPoints[simStep].slopePct}
+                chairMode={telemetry.mode}
+                direction={
+                  activeAlert?.severity === "critical"
+                    ? "alert"
+                    : simPoints[simStep].nextTurn === "arrive"
+                      ? "straight"
+                      : simPoints[simStep].nextTurn
+                }
+                voiceEnabled={voiceEnabled}
+                onToggleVoice={() => setVoiceEnabled((v) => !v)}
+              />
             </div>
             <button
               onClick={resetSim}
               title="Encerrar navegação"
-              className="rounded-lg bg-emerald-900/80 p-1.5 text-emerald-200 hover:bg-emerald-800"
+              className="mt-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#181A1E] text-slate-300 shadow-lg hover:bg-[#252830] hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        {/* Alerta Multimodal Visual */}
+        {/* Alerta Multimodal Visual (Design Kit Coral/Amber/Ocean) */}
         {activeAlert && (
           <div
-            className={`absolute bottom-6 left-1/2 z-[1500] flex w-[92%] max-w-lg -translate-x-1/2 items-center gap-3 rounded-2xl border px-4 py-3 shadow-2xl backdrop-blur-md ${
+            className={`absolute bottom-6 left-1/2 z-[1500] flex w-[92%] max-w-lg -translate-x-1/2 items-center gap-3 rounded-[20px] border px-4 py-3 text-white shadow-[0_18px_40px_-10px_rgba(15,23,42,0.36)] backdrop-blur-md ${
               activeAlert.severity === "critical"
-                ? "border-red-400 bg-red-950/90 text-red-100"
+                ? "border-[#FCA5A5] bg-[#EA4C23]"
                 : activeAlert.severity === "warning"
-                  ? "border-amber-400 bg-amber-950/90 text-amber-100"
-                  : "border-sky-400 bg-sky-950/90 text-sky-100"
+                  ? "border-[#FCD34D] bg-[#D97706]"
+                  : "border-[#B0DDF0] bg-[#0B6E8E]"
             }`}
           >
             <AlertOctagon className="h-6 w-6 shrink-0 animate-pulse" />
             <div className="flex-1">
               <div className="text-sm font-bold">{activeAlert.title}</div>
-              <div className="text-xs opacity-90">{activeAlert.message}</div>
+              <div className="text-xs opacity-95">{activeAlert.message}</div>
             </div>
           </div>
         )}
 
         {/* Toast XP / Feedback */}
         {toast && (
-          <div className="absolute top-4 right-4 z-[1500] flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/90 px-4 py-2.5 text-xs font-semibold text-emerald-200 shadow-xl">
-            <Sparkles className="h-4 w-4 text-emerald-400" />
+          <div className="absolute bottom-24 right-4 z-[1500] flex items-center gap-2 rounded-full border border-[#86EFAC] bg-[#16A34A] px-4 py-2 text-xs font-bold text-white shadow-xl">
+            <Sparkles className="h-4 w-4" />
             {toast}
           </div>
         )}
