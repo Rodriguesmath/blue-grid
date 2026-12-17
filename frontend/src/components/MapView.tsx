@@ -366,7 +366,7 @@ export function MapView({
       <div ref={containerRef} className="h-full w-full" />
 
       {/* Controles de Modo de Visualização (Isométrica 3D & Calçadas) */}
-      <div className="absolute top-4 right-4 z-[1200] flex flex-col gap-2">
+      <div className="absolute top-28 right-3 z-[1200] flex flex-col gap-2 lg:top-4 lg:right-4">
         <button
           onClick={() => setIsometric((v) => !v)}
           className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md transition ${
@@ -393,7 +393,7 @@ export function MapView({
       </div>
 
       {/* Legenda de Inclinação, Calçadas & Ícones de Obstáculos */}
-      <div className="bg-glass-sheet pointer-events-auto absolute bottom-4 left-4 z-[1000] max-w-xs rounded-[20px] p-3.5 text-[11px] text-[#0F1F2B]">
+      <div className="bg-glass-sheet pointer-events-auto absolute bottom-4 left-4 z-[1000] hidden max-w-xs rounded-[20px] p-3.5 text-[11px] text-[#0F1F2B] lg:block">
         <div className="mb-1.5 font-bold text-[#0F1F2B]">Inclinação (NBR 9050)</div>
         <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 font-medium text-[#526777]">
           <span className="flex items-center gap-1">

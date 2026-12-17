@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertOctagon,
+  ChevronDown,
+  ChevronUp,
   Layers,
   Navigation,
+  Pause,
+  Play,
   PlusCircle,
   Sparkles,
   Trophy,
   X,
 } from "lucide-react";
 import { ManeuverHudCard } from "./design-kit/components/ManeuverHudCard";
+import { ECOSYSTEM_SOURCES } from "./design-kit/tokens";
 import { buildSimPoints } from "./utils/navigation";
 import { calculateRoutes, fetchMapFeatures, reportObstacle, verifyObstacle } from "./api";
 import { CrowdsourcingModal } from "./components/CrowdsourcingModal";
@@ -39,6 +44,9 @@ export function App() {
   const [selectedObjective, setSelectedObjective] = useState<Objective>("menor_inclinacao");
   const [routes, setRoutes] = useState<Record<Objective, RouteOption> | null>(null);
   const [loadingRoute, setLoadingRoute] = useState(false);
+
+  // Bottom sheet mobile (recolhível com 1 toque)
+  const [sheetExpanded, setSheetExpanded] = useState(false);
 
   // Gamificação ("Pokémon GO")
   const [xp, setXp] = useState(120);
@@ -281,11 +289,192 @@ export function App() {
       : null;
 
   const progressPct = simPoints.length > 1 ? (simStep / (simPoints.length - 1)) * 100 : 0;
+  const isNavActive = (isSimulating || simStep > 0) && Boolean(simPoints[simStep]) && Boolean(activeRoute);
+  const currentStep = simPoints[simStep];
+  const destinationName =
+    features?.landmarks.find((l) => l.node_id === destinationId)?.name ?? "Campina Grande";
+
+  const handleToggleNav = () => {
+    const starting = !isSimulating;
+    setIsSimulating(starting);
+    if (starting && simStep === 0 && simPoints.length > 0) {
+      void speak(`Navegação iniciada. Siga pela ${simPoints[0].street}.`, "critical");
+    }
+  };
+
+  const handleStartObjective = (obj: Objective) => {
+    setSelectedObjective(obj);
+    setIsSimulating(true);
+    setSheetExpanded(false);
+    if (simPoints.length > 0) {
+      void speak(`Navegação iniciada. Siga pela ${simPoints[0].street}.`, "critical");
+    }
+  };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#F4F8FB] text-[#0F1F2B] md:flex-row">
-      {/* Sidebar Esquerda (Design Kit Diurno) */}
-      <aside className="z-10 flex max-h-[58vh] w-full flex-col gap-3.5 overflow-y-auto border-b border-[#DCE7EF] bg-white/95 p-4 shadow-[0_12px_32px_-6px_rgba(12,51,68,0.10)] backdrop-blur-md md:h-full md:max-h-full md:w-[400px] md:border-r md:border-b-0">
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#F4F8FB] text-[#0F1F2B]">
+      {/* Camada Base: Mapa 100% full-bleed (mobile-first) */}
+      <main className="absolute inset-0">
+        {features ? (
+          <MapView
+            center={features.center}
+            edges={features.edges}
+            landmarks={features.landmarks}
+            obstacles={features.obstacles}
+            routes={routes}
+            selectedObjective={selectedObjective}
+            chairPosition={chairPosition}
+            reportMode={reportMode}
+            activeSources={activeSources}
+            onMapClickForReport={(lat, lon) => setPendingReportCoords({ lat, lon })}
+            onVerifyObstacle={handleVerifyObstacle}
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center bg-[#E8F4FA] text-sm font-semibold text-[#526777]">
+            Carregando mapa acessível de Campina Grande...
+          </div>
+        )}
+      </main>
+
+      {/* MOBILE TOP BAR (< lg): Header + Chips de Fontes ou HUD Turn-by-Turn Obsidian */}
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-[1300] space-y-2 lg:hidden">
+        {isNavActive && currentStep ? (
+          <div className="pointer-events-auto flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <ManeuverHudCard
+                variant="obsidian"
+                distanceM={
+                  currentStep.nextTurn === "arrive" ? 0 : currentStep.distToNextTurnM
+                }
+                instruction={currentStep.nextInstruction}
+                streetName={currentStep.street}
+                slopePct={currentStep.slopePct}
+                chairMode={telemetry.mode}
+                direction={
+                  activeAlert?.severity === "critical"
+                    ? "alert"
+                    : currentStep.nextTurn === "arrive"
+                      ? "straight"
+                      : currentStep.nextTurn
+                }
+                voiceEnabled={voiceEnabled}
+                onToggleVoice={() => setVoiceEnabled((v) => !v)}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={resetSim}
+              aria-label="Encerrar navegação"
+              className="mt-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#181A1E] text-white shadow-lg"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="pointer-events-auto flex items-center justify-between gap-2 rounded-full border border-white/80 bg-white/95 px-3 py-2 shadow-[0_8px_24px_rgba(12,51,68,0.14)] backdrop-blur-md">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0B6E8E] text-white shadow-sm">
+                  <Navigation className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <h1 className="truncate text-sm font-extrabold leading-tight text-[#0F1F2B]">
+                    Blue Grid
+                  </h1>
+                  <p className="truncate text-[11px] font-medium text-[#526777]">
+                    Campina Grande • PB
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <span className="bg-tabular inline-flex items-center gap-1 rounded-full bg-[#F5F3FF] px-2.5 py-1 text-[11px] font-extrabold text-[#7C3AED]">
+                  <Trophy className="h-3 w-3" />
+                  {xp} XP
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setReportMode((v) => !v)}
+                  aria-label="Reportar obstáculo (+25 XP)"
+                  className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
+                    reportMode
+                      ? "bg-[#7C3AED] text-white ring-2 ring-[#DDD6FE]"
+                      : "bg-[#181A1E] text-white"
+                  }`}
+                >
+                  <PlusCircle className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Chips horizontais das 4 fontes */}
+            <div className="no-scrollbar pointer-events-auto flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {(Object.keys(ECOSYSTEM_SOURCES) as DataSource[]).map((key) => {
+                const src = ECOSYSTEM_SOURCES[key];
+                const active = activeSources[key];
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() =>
+                      setActiveSources((prev) => ({ ...prev, [key]: !prev[key] }))
+                    }
+                    className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[11px] font-bold transition ${
+                      active
+                        ? "bg-[#181A1E] text-white shadow-sm"
+                        : "border border-white/80 bg-white/95 text-[#526777]"
+                    }`}
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: src.color }}
+                    />
+                    {src.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* DESKTOP TOP TURN-BY-TURN HUD (lg+): Obsidian Pill flutuante */}
+      {isNavActive && currentStep && (
+        <div className="pointer-events-auto absolute top-4 left-[432px] right-48 z-[1300] mx-auto hidden max-w-xl items-start gap-2 lg:flex">
+          <div className="min-w-0 flex-1">
+            <ManeuverHudCard
+              variant="obsidian"
+              distanceM={
+                currentStep.nextTurn === "arrive" ? 0 : currentStep.distToNextTurnM
+              }
+              instruction={currentStep.nextInstruction}
+              streetName={currentStep.street}
+              slopePct={currentStep.slopePct}
+              chairMode={telemetry.mode}
+              direction={
+                activeAlert?.severity === "critical"
+                  ? "alert"
+                  : currentStep.nextTurn === "arrive"
+                    ? "straight"
+                    : currentStep.nextTurn
+              }
+              voiceEnabled={voiceEnabled}
+              onToggleVoice={() => setVoiceEnabled((v) => !v)}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={resetSim}
+            title="Encerrar navegação"
+            className="mt-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#181A1E] text-slate-300 shadow-lg hover:bg-[#252830] hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {/* DESKTOP FLOATING SIDEBAR (lg+) */}
+      <aside className="pointer-events-auto absolute top-4 bottom-4 left-4 z-[1250] hidden w-[396px] flex-col gap-3.5 overflow-y-auto rounded-[28px] border border-white/80 bg-white/95 p-4 shadow-[0_16px_42px_-10px_rgba(12,51,68,0.22)] backdrop-blur-xl lg:flex">
         {/* Header Blue Grid */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -304,7 +493,7 @@ export function App() {
           </div>
         </div>
 
-        {/* Planejador de Rotas & Navegação (Estilo Google Maps) */}
+        {/* Planejador de Rotas & Navegação */}
         {features && (
           <RoutePlanner
             landmarks={features.landmarks}
@@ -320,20 +509,8 @@ export function App() {
             progressPct={progressPct}
             simSpeed={simSpeed}
             voiceEnabled={voiceEnabled}
-            onToggleNav={() => {
-              const starting = !isSimulating;
-              setIsSimulating(starting);
-              if (starting && simStep === 0 && simPoints.length > 0) {
-                void speak(`Navegação iniciada. Siga pela ${simPoints[0].street}.`, "critical");
-              }
-            }}
-            onStartObjective={(obj) => {
-              setSelectedObjective(obj);
-              setIsSimulating(true);
-              if (simPoints.length > 0) {
-                void speak(`Navegação iniciada. Siga pela ${simPoints[0].street}.`, "critical");
-              }
-            }}
+            onToggleNav={handleToggleNav}
+            onStartObjective={handleStartObjective}
             onResetNav={resetSim}
             onToggleSpeed={() => setSimSpeed((s) => (s === 1 ? 2 : 1))}
             onToggleVoice={() => setVoiceEnabled((v) => !v)}
@@ -343,7 +520,7 @@ export function App() {
         {/* Ação Pokémon GO */}
         <button
           onClick={() => setReportMode((v) => !v)}
-          className={`flex w-full items-center justify-center gap-2 rounded-full border px-4 py-2.5 text-xs font-bold transition ${
+          className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border px-4 text-xs font-bold transition ${
             reportMode
               ? "border-[#7C3AED] bg-[#7C3AED] text-white shadow-md"
               : "border-[#DDD6FE] bg-[#F3E8FF] text-[#7C3AED] hover:bg-[#EDE9FE]"
@@ -357,124 +534,200 @@ export function App() {
         <SmartChairHUD telemetry={telemetry} />
 
         {/* Camadas do Ecossistema */}
-        <div className="rounded-[18px] border border-[#DCE7EF] bg-white p-3">
+        <div className="rounded-[18px] border border-[#DCE7EF] bg-[#F7FAFC] p-3">
           <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#526777]">
             <Layers className="h-3.5 w-3.5 text-[#0B6E8E]" />
             Fontes de Dados do Ecossistema
           </div>
           <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-            {(
-              [
-                { key: "curated", label: "Curadoria", dot: "bg-[#0284C7]" },
-                { key: "crowdsourcing", label: "Crowdsourcing", dot: "bg-[#7C3AED]" },
-                { key: "cv_streetview", label: "CV Street View", dot: "bg-[#D97706]" },
-                { key: "robot", label: "Robô / Topo", dot: "bg-[#059669]" },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.key}
-                onClick={() =>
-                  setActiveSources((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
-                }
-                className={`flex items-center gap-2 rounded-[12px] border px-2.5 py-1.5 text-left font-medium transition ${
-                  activeSources[item.key]
-                    ? "border-[#DCE7EF] bg-[#F0F5F8] text-[#0F1F2B]"
-                    : "border-[#F0F5F8] bg-white text-[#94A3B8]"
-                }`}
-              >
-                <span className={`h-2 w-2 rounded-full ${item.dot}`} />
-                {item.label}
-              </button>
-            ))}
+            {(Object.keys(ECOSYSTEM_SOURCES) as DataSource[]).map((key) => {
+              const src = ECOSYSTEM_SOURCES[key];
+              const active = activeSources[key];
+              return (
+                <button
+                  key={key}
+                  onClick={() =>
+                    setActiveSources((prev) => ({ ...prev, [key]: !prev[key] }))
+                  }
+                  className={`flex items-center gap-2 rounded-[12px] border px-2.5 py-1.5 text-left font-bold transition ${
+                    active
+                      ? "border-[#181A1E] bg-[#181A1E] text-white"
+                      : "border-[#DCE7EF] bg-white text-[#526777]"
+                  }`}
+                >
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: src.color }} />
+                  {src.shortLabel}
+                </button>
+              );
+            })}
           </div>
         </div>
       </aside>
 
-      {/* Área do Mapa */}
-      <main className="relative min-h-[42vh] flex-1 overflow-hidden md:min-h-0">
-        {features ? (
-          <MapView
-            center={features.center}
-            edges={features.edges}
-            landmarks={features.landmarks}
-            obstacles={features.obstacles}
-            routes={routes}
-            selectedObjective={selectedObjective}
-            chairPosition={chairPosition}
-            reportMode={reportMode}
-            activeSources={activeSources}
-            onMapClickForReport={(lat, lon) => setPendingReportCoords({ lat, lon })}
-            onVerifyObstacle={handleVerifyObstacle}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-sm text-slate-400">
-            Carregando mapa acessível de Campina Grande...
-          </div>
-        )}
+      {/* MOBILE BOTTOM SHEET (< lg): Expansível com 1 toque */}
+      <section className="pointer-events-auto absolute right-0 bottom-0 left-0 z-[1300] rounded-t-[28px] border-t border-white/80 bg-white/96 px-4 pt-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-12px_36px_-8px_rgba(12,51,68,0.22)] backdrop-blur-xl lg:hidden">
+        <button
+          type="button"
+          onClick={() => setSheetExpanded((e) => !e)}
+          aria-label={sheetExpanded ? "Recolher painel" : "Expandir painel de rotas"}
+          className="mx-auto mb-2 flex w-full flex-col items-center py-1"
+        >
+          <span className="h-1 w-10 rounded-full bg-[#CBD5E1]" />
+        </button>
 
-        {/* Banner de Navegação Turn-by-Turn (Design Kit ManeuverHudCard #181A1E) */}
-        {(isSimulating || simStep > 0) && simPoints[simStep] && activeRoute && (
-          <div className="absolute top-4 left-1/2 z-[1500] flex w-[92%] max-w-xl -translate-x-1/2 items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <ManeuverHudCard
-                variant="obsidian"
-                distanceM={
-                  simPoints[simStep].nextTurn === "arrive"
-                    ? 0
-                    : simPoints[simStep].distToNextTurnM
-                }
-                instruction={simPoints[simStep].nextInstruction}
-                streetName={simPoints[simStep].street}
-                slopePct={simPoints[simStep].slopePct}
-                chairMode={telemetry.mode}
-                direction={
-                  activeAlert?.severity === "critical"
-                    ? "alert"
-                    : simPoints[simStep].nextTurn === "arrive"
-                      ? "straight"
-                      : simPoints[simStep].nextTurn
-                }
-                voiceEnabled={voiceEnabled}
-                onToggleVoice={() => setVoiceEnabled((v) => !v)}
-              />
+        {/* Barra resumo sempre visível */}
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setSheetExpanded((e) => !e)}
+            className="min-w-0 flex-1 text-left"
+          >
+            <div className="flex items-center gap-2">
+              <span className="truncate text-base font-extrabold text-[#0F1F2B]">
+                {isNavActive ? `Para ${destinationName}` : destinationName}
+              </span>
+              {activeRoute && (
+                <span className="bg-tabular shrink-0 rounded-full bg-[#EEF8FC] px-2 py-0.5 text-xs font-extrabold text-[#0B6E8E]">
+                  {activeRoute.eta_minutes} min
+                </span>
+              )}
             </div>
+            <div className="bg-tabular mt-0.5 flex items-center gap-2 text-xs font-medium text-[#526777]">
+              {activeRoute ? (
+                <>
+                  <span>{Math.round(activeRoute.distance_m)} m</span>
+                  <span>•</span>
+                  <span>Máx {activeRoute.max_slope_pct}%</span>
+                  <span>•</span>
+                  <span>{activeRoute.accessibility.street_share_pct.toFixed(0)}% na pista</span>
+                </>
+              ) : (
+                <span>Selecione origem e destino</span>
+              )}
+            </div>
+          </button>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!sheetExpanded && (
+              <button
+                type="button"
+                disabled={!activeRoute}
+                onClick={handleToggleNav}
+                className="flex h-11 items-center gap-1.5 rounded-full bg-[#0C3344] px-4 text-xs font-extrabold text-white shadow-sm disabled:opacity-40"
+              >
+                {isSimulating ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                {isSimulating ? "Pausar" : "IR"}
+              </button>
+            )}
             <button
-              onClick={resetSim}
-              title="Encerrar navegação"
-              className="mt-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#181A1E] text-slate-300 shadow-lg hover:bg-[#252830] hover:text-white"
+              type="button"
+              onClick={() => setSheetExpanded((e) => !e)}
+              aria-label={sheetExpanded ? "Recolher" : "Expandir"}
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F0F5F8] text-[#0F1F2B]"
             >
-              <X className="h-4 w-4" />
+              {sheetExpanded ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
             </button>
           </div>
+        </div>
+
+        {/* Barra de progresso fina durante navegação no sheet recolhido */}
+        {isNavActive && !sheetExpanded && (
+          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E6EFF5]">
+            <div
+              className="h-full rounded-full bg-[#0B6E8E] transition-all duration-300"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
         )}
 
-        {/* Alerta Multimodal Visual (Design Kit Coral/Amber/Ocean) */}
-        {activeAlert && (
+        {/* Alerta multimodal embutido no bottom sheet mobile */}
+        {activeAlert && !sheetExpanded && (
           <div
-            className={`absolute bottom-6 left-1/2 z-[1500] flex w-[92%] max-w-lg -translate-x-1/2 items-center gap-3 rounded-[20px] border px-4 py-3 text-white shadow-[0_18px_40px_-10px_rgba(15,23,42,0.36)] backdrop-blur-md ${
+            className={`mt-2.5 flex items-center gap-2.5 rounded-[16px] border px-3 py-2.5 ${
               activeAlert.severity === "critical"
-                ? "border-[#FCA5A5] bg-[#EA4C23]"
+                ? "border-[#FCA5A5] bg-[#FEF2F2] text-[#7F1D1D]"
                 : activeAlert.severity === "warning"
-                  ? "border-[#FCD34D] bg-[#D97706]"
-                  : "border-[#B0DDF0] bg-[#0B6E8E]"
+                  ? "border-[#FCD34D] bg-[#FFF7ED] text-[#78350F]"
+                  : "border-[#B0DDF0] bg-[#EEF8FC] text-[#0C4A6E]"
             }`}
           >
-            <AlertOctagon className="h-6 w-6 shrink-0 animate-pulse" />
-            <div className="flex-1">
-              <div className="text-sm font-bold">{activeAlert.title}</div>
-              <div className="text-xs opacity-95">{activeAlert.message}</div>
+            <AlertOctagon className="h-5 w-5 shrink-0 animate-pulse" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-extrabold">{activeAlert.title}</div>
+              <div className="truncate text-[11px] opacity-90">{activeAlert.message}</div>
             </div>
           </div>
         )}
 
-        {/* Toast XP / Feedback */}
-        {toast && (
-          <div className="absolute bottom-24 right-4 z-[1500] flex items-center gap-2 rounded-full border border-[#86EFAC] bg-[#16A34A] px-4 py-2 text-xs font-bold text-white shadow-xl">
-            <Sparkles className="h-4 w-4" />
-            {toast}
+        {/* Conteúdo completo expandido no mobile */}
+        {sheetExpanded && (
+          <div className="mt-3.5 max-h-[68dvh] space-y-3.5 overflow-y-auto pr-0.5 pb-2">
+            {features && (
+              <RoutePlanner
+                landmarks={features.landmarks}
+                originId={originId}
+                destinationId={destinationId}
+                onChangeOrigin={setOriginId}
+                onChangeDestination={setDestinationId}
+                selectedObjective={selectedObjective}
+                onSelectObjective={setSelectedObjective}
+                routes={routes}
+                loading={loadingRoute}
+                isNavigating={isSimulating}
+                progressPct={progressPct}
+                simSpeed={simSpeed}
+                voiceEnabled={voiceEnabled}
+                onToggleNav={handleToggleNav}
+                onStartObjective={handleStartObjective}
+                onResetNav={resetSim}
+                onToggleSpeed={() => setSimSpeed((s) => (s === 1 ? 2 : 1))}
+                onToggleVoice={() => setVoiceEnabled((v) => !v)}
+              />
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setReportMode((v) => !v);
+                setSheetExpanded(false);
+              }}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-4 text-xs font-extrabold text-[#7C3AED]"
+            >
+              <PlusCircle className="h-4 w-4" />
+              {reportMode ? "Cancelar marcação no mapa" : "Reportar Obstáculo (Pokémon GO +25 XP)"}
+            </button>
+
+            <SmartChairHUD telemetry={telemetry} />
           </div>
         )}
-      </main>
+      </section>
+
+      {/* Alerta Multimodal Visual (Desktop lg+) */}
+      {activeAlert && (
+        <div
+          className={`pointer-events-auto absolute bottom-6 left-[432px] right-48 z-[1500] mx-auto hidden max-w-lg items-center gap-3 rounded-[20px] border px-4 py-3 text-white shadow-[0_18px_40px_-10px_rgba(15,23,42,0.36)] backdrop-blur-md lg:flex ${
+            activeAlert.severity === "critical"
+              ? "border-[#FCA5A5] bg-[#EA4C23]"
+              : activeAlert.severity === "warning"
+                ? "border-[#FCD34D] bg-[#D97706]"
+                : "border-[#B0DDF0] bg-[#0B6E8E]"
+          }`}
+        >
+          <AlertOctagon className="h-6 w-6 shrink-0 animate-pulse" />
+          <div className="flex-1">
+            <div className="text-sm font-bold">{activeAlert.title}</div>
+            <div className="text-xs opacity-95">{activeAlert.message}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Toast XP / Feedback */}
+      {toast && (
+        <div className="pointer-events-auto absolute bottom-24 right-4 z-[1500] flex items-center gap-2 rounded-full border border-[#86EFAC] bg-[#16A34A] px-4 py-2 text-xs font-bold text-white shadow-xl">
+          <Sparkles className="h-4 w-4" />
+          {toast}
+        </div>
+      )}
 
       <CrowdsourcingModal
         coords={pendingReportCoords}
