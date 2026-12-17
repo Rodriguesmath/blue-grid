@@ -1,6 +1,7 @@
 """API FastAPI do Blue Grid — Mobilidade Acessível Inteligente."""
 from __future__ import annotations
 
+import asyncio
 import io
 from typing import Literal
 
@@ -149,20 +150,23 @@ async def synthesize_speech(text: str = Query(..., min_length=1, max_length=350)
     if cache_key in _tts_cache:
         return Response(content=_tts_cache[cache_key], media_type="audio/mpeg")
 
-    try:
+    async def _generate() -> bytes:
         communicate = edge_tts.Communicate(
             cache_key,
             voice="pt-BR-FranciscaNeural",
-            rate="+4%",
+            rate="+6%",
         )
         buf = io.BytesIO()
         async for chunk in communicate.stream():
             if chunk["type"] == "audio":
                 buf.write(chunk["data"])
-        audio_bytes = buf.getvalue()
+        return buf.getvalue()
+
+    try:
+        audio_bytes = await asyncio.wait_for(_generate(), timeout=4.5)
         if not audio_bytes:
             raise RuntimeError("Áudio vazio gerado pelo TTS")
-        if len(_tts_cache) < 200:
+        if len(_tts_cache) < 300:
             _tts_cache[cache_key] = audio_bytes
         return Response(content=audio_bytes, media_type="audio/mpeg")
     except Exception as exc:

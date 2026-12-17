@@ -18,16 +18,21 @@ export function useMultimodalAlerts(voiceEnabled: boolean) {
   const spokenIdsRef = useRef<Set<string>>(new Set());
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const objectUrlRef = useRef<string | null>(null);
-  const lastSpokenAtRef = useRef<number>(0);
+  const blobCacheRef = useRef<Map<string, string>>(new Map());
+  const busyRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const audio = new Audio();
     audio.preload = "auto";
+    audio.onended = () => {
+      busyRef.current = false;
+    };
+    audio.onerror = () => {
+      busyRef.current = false;
+    };
     audioElRef.current = audio;
 
-    // Garante que nenhuma voz robótica residual do navegador fique ativa
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
@@ -35,61 +40,80 @@ export function useMultimodalAlerts(voiceEnabled: boolean) {
     return () => {
       abortRef.current?.abort();
       audio.pause();
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-      }
+      blobCacheRef.current.forEach((url) => URL.revokeObjectURL(url));
+      blobCacheRef.current.clear();
     };
   }, []);
 
   const stopCurrentAudio = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
+    busyRef.current = false;
     if (audioElRef.current) {
       audioElRef.current.pause();
       audioElRef.current.currentTime = 0;
-    }
-    if (objectUrlRef.current) {
-      URL.revokeObjectURL(objectUrlRef.current);
-      objectUrlRef.current = null;
     }
   }, []);
 
   const speak = useCallback(
     async (text: string, priority: "normal" | "critical" = "normal") => {
       if (!voiceEnabled || typeof window === "undefined") return;
-
-      const now = Date.now();
       const audio = audioElRef.current;
-      const isPlaying = Boolean(audio && !audio.paused && audio.currentTime > 0 && !audio.ended);
-      if (isPlaying && priority !== "critical" && now - lastSpokenAtRef.current < 2800) {
+      if (!audio) return;
+
+      // Não interrompe fala ou carregamento em andamento para alertas normais
+      if (busyRef.current && priority !== "critical") {
         return;
       }
 
       const cleanText = normalizeSpeechText(text);
-      lastSpokenAtRef.current = now;
-      stopCurrentAudio();
+      if (priority === "critical") {
+        stopCurrentAudio();
+      }
 
-      if (!audio) return;
+      busyRef.current = true;
 
-      // Desbloqueia o elemento de áudio no contexto do gesto do usuário
+      // Cache local instantâneo (0 ms)
+      const cachedUrl = blobCacheRef.current.get(cleanText);
+      if (cachedUrl) {
+        try {
+          audio.src = cachedUrl;
+          await audio.play();
+        } catch {
+          busyRef.current = false;
+        }
+        return;
+      }
+
       const controller = new AbortController();
       abortRef.current = controller;
+      const timeoutId = window.setTimeout(() => controller.abort(), 4000);
 
       try {
         const res = await fetch(`/api/tts?text=${encodeURIComponent(cleanText)}`, {
           signal: controller.signal,
         });
-        if (!res.ok) return;
+        window.clearTimeout(timeoutId);
+        if (!res.ok) {
+          busyRef.current = false;
+          return;
+        }
 
         const blob = await res.blob();
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          busyRef.current = false;
+          return;
+        }
 
         const url = URL.createObjectURL(blob);
-        objectUrlRef.current = url;
+        if (blobCacheRef.current.size < 100) {
+          blobCacheRef.current.set(cleanText, url);
+        }
         audio.src = url;
         await audio.play();
-      } catch (err) {
-        if ((err as Error)?.name === "AbortError") return;
+      } catch {
+        window.clearTimeout(timeoutId);
+        busyRef.current = false;
       }
     },
     [voiceEnabled, stopCurrentAudio]
