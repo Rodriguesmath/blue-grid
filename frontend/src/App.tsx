@@ -37,6 +37,13 @@ function nowTime(): string {
   return new Date().toLocaleTimeString("pt-BR", { hour12: false });
 }
 
+const ACTIVE_SOURCES: Record<DataSource, boolean> = {
+  curated: true,
+  crowdsourcing: true,
+  cv_streetview: true,
+  robot: true,
+};
+
 export function App() {
   const [features, setFeatures] = useState<MapFeatures | null>(null);
   const [originPlace, setOriginPlace] = useState<PlaceOption | null>(null);
@@ -58,12 +65,14 @@ export function App() {
   const destinationId = destinationPlace?.node_id ?? "";
   const reportMode = pickMode === "report";
 
-  const activeSources: Record<DataSource, boolean> = {
-    curated: true,
-    crowdsourcing: true,
-    cv_streetview: true,
-    robot: true,
-  };
+  const originCoords = useMemo<[number, number] | null>(
+    () => (originPlace ? [originPlace.lat, originPlace.lon] : null),
+    [originPlace]
+  );
+  const destinationCoords = useMemo<[number, number] | null>(
+    () => (destinationPlace ? [destinationPlace.lat, destinationPlace.lon] : null),
+    [destinationPlace]
+  );
 
   // Simulação da Cadeira Inteligente & Alertas Multimodais
   const [voiceEnabled, setVoiceEnabled] = useState(true);
@@ -349,10 +358,10 @@ export function App() {
             routes={routes}
             selectedObjective={selectedObjective}
             chairPosition={chairPosition}
-            originCoords={originPlace ? [originPlace.lat, originPlace.lon] : null}
-            destinationCoords={destinationPlace ? [destinationPlace.lat, destinationPlace.lon] : null}
+            originCoords={originCoords}
+            destinationCoords={destinationCoords}
             pickMode={pickMode}
-            activeSources={activeSources}
+            activeSources={ACTIVE_SOURCES}
             onMapClick={handleMapClick}
             onVerifyObstacle={handleVerifyObstacle}
           />

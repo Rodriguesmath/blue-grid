@@ -128,6 +128,10 @@ export function MapView({
   pickModeRef.current = pickMode;
   const onMapClickRef = useRef(onMapClick);
   onMapClickRef.current = onMapClick;
+  const onVerifyRef = useRef(onVerifyObstacle);
+  onVerifyRef.current = onVerifyObstacle;
+  const chairMarkerRef = useRef<L.Marker | null>(null);
+  const panTickRef = useRef<number>(0);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -136,6 +140,7 @@ export function MapView({
       center: [center.lat, center.lon],
       zoom: 16,
       zoomControl: false,
+      preferCanvas: true,
     });
 
     L.control.zoom({ position: "bottomright" }).addTo(map);
@@ -374,13 +379,13 @@ export function MapView({
       confirmBtn.textContent = "Confirmar (+10 XP)";
       confirmBtn.style.cssText =
         "background:#0284c7;color:white;border:none;padding:4px 8px;border-radius:6px;font-size:11px;cursor:pointer;";
-      confirmBtn.onclick = () => onVerifyObstacle(obs.id, "confirm");
+      confirmBtn.onclick = () => onVerifyRef.current(obs.id, "confirm");
 
       const resolveBtn = document.createElement("button");
       resolveBtn.textContent = "Resolvido";
       resolveBtn.style.cssText =
         "background:#10b981;color:white;border:none;padding:4px 8px;border-radius:6px;font-size:11px;cursor:pointer;";
-      resolveBtn.onclick = () => onVerifyObstacle(obs.id, "resolve");
+      resolveBtn.onclick = () => onVerifyRef.current(obs.id, "resolve");
 
       btnRow.appendChild(confirmBtn);
       btnRow.appendChild(resolveBtn);
@@ -389,29 +394,42 @@ export function MapView({
       marker.bindPopup(container);
       marker.addTo(group);
     });
-  }, [obstacles, activeSources, onVerifyObstacle]);
+  }, [obstacles, activeSources]);
 
-  // Avatar da Cadeira Inteligente durante simulação
+  // Avatar da Cadeira Inteligente durante simulação (reutiliza o mesmo Marker sem recriar DOM)
   useEffect(() => {
     const group = layersRef.current?.chair;
     if (!group) return;
-    group.clearLayers();
-    if (!chairPosition) return;
+    if (!chairPosition) {
+      if (chairMarkerRef.current) {
+        group.removeLayer(chairMarkerRef.current);
+        chairMarkerRef.current = null;
+      }
+      return;
+    }
 
-    const icon = L.divIcon({
-      className: "",
-      html: `<div style="position:relative;width:34px;height:34px;display:flex;align-items:center;justify-content:center;">
-        <span class="bg-chair-radar" style="position:absolute;inset:0;border-radius:999px;background:rgba(14,165,233,0.42);"></span>
-        <div style="position:relative;width:24px;height:24px;border-radius:999px;background:#0B6E8E;border:3px solid #ffffff;box-shadow:0 4px 14px rgba(11,110,142,0.55);display:flex;align-items:center;justify-content:center;">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="white" stroke="white" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
-        </div>
-      </div>`,
-      iconSize: [34, 34],
-      iconAnchor: [17, 17],
-    });
-    L.marker(chairPosition, { icon, zIndexOffset: 1000 }).addTo(group);
+    if (!chairMarkerRef.current) {
+      const icon = L.divIcon({
+        className: "",
+        html: `<div style="position:relative;width:34px;height:34px;display:flex;align-items:center;justify-content:center;">
+          <span class="bg-chair-radar" style="position:absolute;inset:0;border-radius:999px;background:rgba(14,165,233,0.42);"></span>
+          <div style="position:relative;width:24px;height:24px;border-radius:999px;background:#0B6E8E;border:3px solid #ffffff;box-shadow:0 4px 14px rgba(11,110,142,0.55);display:flex;align-items:center;justify-content:center;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="white" stroke="white" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
+          </div>
+        </div>`,
+        iconSize: [34, 34],
+        iconAnchor: [17, 17],
+      });
+      chairMarkerRef.current = L.marker(chairPosition, { icon, zIndexOffset: 1000 }).addTo(group);
+    } else {
+      chairMarkerRef.current.setLatLng(chairPosition);
+    }
+
     if (isometric) {
-      mapRef.current?.panTo(chairPosition, { animate: true, duration: 0.35 });
+      panTickRef.current += 1;
+      if (panTickRef.current % 6 === 0) {
+        mapRef.current?.panTo(chairPosition, { animate: true, duration: 0.4 });
+      }
     }
   }, [chairPosition, isometric]);
 
