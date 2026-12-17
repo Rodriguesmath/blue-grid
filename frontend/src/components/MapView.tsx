@@ -16,17 +16,39 @@ interface MapViewProps {
   onVerifyObstacle: (obsId: string, action: "confirm" | "resolve") => void;
 }
 
-const SOURCE_COLORS: Record<DataSource, string> = {
-  curated: "#38bdf8",
-  crowdsourcing: "#a855f7",
-  cv_streetview: "#f59e0b",
-  robot: "#10b981",
-};
+function slopeColor(slopePct: number): string {
+  if (slopePct <= 3.0) return "#22c55e"; // Plano
+  if (slopePct <= 5.0) return "#38bdf8"; // Acessível NBR 9050
+  if (slopePct <= 8.33) return "#f59e0b"; // Rampa moderada
+  return "#ef4444"; // Inclinação crítica
+}
 
-const SEVERITY_COLORS: Record<string, string> = {
-  bloqueio: "#ef4444",
-  alta: "#f97316",
-  media: "#eab308",
+const OBSTACLE_ICONS: Record<string, { bg: string; label: string; svg: string }> = {
+  bloqueio: {
+    bg: "#dc2626",
+    label: "Bloqueio",
+    svg: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>`,
+  },
+  sem_rampa: {
+    bg: "#ea580c",
+    label: "Sem rampa / Degrau",
+    svg: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18h4v-4h4v-4h4V6h4"/></svg>`,
+  },
+  piso_irregular: {
+    bg: "#ca8a04",
+    label: "Piso irregular",
+    svg: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15c2-3 4-3 6 0s4 3 6 0 4-3 6 0"/><path d="M2 9c2-3 4-3 6 0s4 3 6 0 4-3 6 0"/></svg>`,
+  },
+  rampa_ingreme: {
+    bg: "#d97706",
+    label: "Rampa íngreme",
+    svg: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19h18L15 7Z"/></svg>`,
+  },
+  calcada_estreita: {
+    bg: "#9333ea",
+    label: "Calçada estreita",
+    svg: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 8 4 4-4 4"/><path d="m18 8-4 4 4 4"/></svg>`,
+  },
 };
 
 export function MapView({
@@ -95,7 +117,7 @@ export function MapView({
     };
   }, [center.lat, center.lon]);
 
-  // Camada de arestas (fontes do ecossistema)
+  // Camada de arestas colorida pela inclinação real (NBR 9050)
   useEffect(() => {
     const group = layersRef.current?.edges;
     if (!group) return;
@@ -104,9 +126,9 @@ export function MapView({
     edges.forEach((edge) => {
       if (!activeSources[edge.source]) return;
       L.polyline(edge.coords, {
-        color: SOURCE_COLORS[edge.source] || "#38bdf8",
+        color: slopeColor(edge.slope_pct),
         weight: 2.5,
-        opacity: 0.35,
+        opacity: 0.42,
       })
         .bindTooltip(`${edge.street} • Inclinação ${edge.slope_pct}% • Fonte: ${edge.source}`, {
           sticky: true,
@@ -115,7 +137,7 @@ export function MapView({
     });
   }, [edges, activeSources]);
 
-  // Camada de rotas calculadas
+  // Camada de rotas calculadas (rota ativa colorida segmento a segmento pela inclinação)
   useEffect(() => {
     const group = layersRef.current?.routes;
     if (!group) return;
@@ -126,14 +148,38 @@ export function MapView({
     objectives.forEach((obj) => {
       const r = routes[obj];
       if (!r || r.coordinates.length < 2) return;
-      const isSelected = obj === selectedObjective;
-      L.polyline(r.coordinates, {
-        color: isSelected ? "#38bdf8" : "#94a3b8",
-        weight: isSelected ? 7 : 3,
-        opacity: isSelected ? 0.95 : 0.45,
-        dashArray: isSelected ? undefined : "6 8",
-      }).addTo(group);
+      if (obj !== selectedObjective) {
+        L.polyline(r.coordinates, {
+          color: "#94a3b8",
+          weight: 3,
+          opacity: 0.35,
+          dashArray: "6 8",
+        }).addTo(group);
+      }
     });
+
+    const active = routes[selectedObjective];
+    if (active && active.coordinates.length >= 2) {
+      // Halo escuro por baixo para destaque
+      L.polyline(active.coordinates, {
+        color: "#020617",
+        weight: 10,
+        opacity: 0.85,
+      }).addTo(group);
+
+      // Segmentos coloridos pela inclinação real
+      for (let i = 0; i < active.coordinates.length - 1; i++) {
+        const segSlope = active.segments[i]?.slope_pct ?? 0;
+        const segStreet = active.segments[i]?.street ?? "Via";
+        L.polyline([active.coordinates[i], active.coordinates[i + 1]], {
+          color: slopeColor(segSlope),
+          weight: 6,
+          opacity: 0.98,
+        })
+          .bindTooltip(`${segStreet} • Inclinação: ${segSlope}%`, { sticky: true })
+          .addTo(group);
+      }
+    }
   }, [routes, selectedObjective]);
 
   // Landmarks de Campina Grande
@@ -153,21 +199,22 @@ export function MapView({
     });
   }, [landmarks]);
 
-  // Obstáculos
+  // Obstáculos com ícones específicos por tipo
   useEffect(() => {
     const group = layersRef.current?.obstacles;
     if (!group) return;
     group.clearLayers();
 
     obstacles.forEach((obs) => {
-      const color = SEVERITY_COLORS[obs.severity] || "#eab308";
-      const marker = L.circleMarker([obs.lat, obs.lon], {
-        radius: obs.severity === "bloqueio" ? 10 : 8,
-        color: "#0f172a",
-        weight: 2,
-        fillColor: color,
-        fillOpacity: 0.95,
+      const meta = OBSTACLE_ICONS[obs.type] || OBSTACLE_ICONS.bloqueio;
+      const borderColor = obs.severity === "bloqueio" ? "#fca5a5" : "#ffffff";
+      const icon = L.divIcon({
+        className: "",
+        html: `<div title="${obs.title}" style="width:28px;height:28px;border-radius:999px;background:${meta.bg};border:2px solid ${borderColor};display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,0.65);">${meta.svg}</div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
       });
+      const marker = L.marker([obs.lat, obs.lon], { icon });
 
       const container = document.createElement("div");
       container.style.minWidth = "200px";
@@ -222,6 +269,40 @@ export function MapView({
   return (
     <div className={`relative h-full w-full ${reportMode ? "cursor-crosshair" : ""}`}>
       <div ref={containerRef} className="h-full w-full" />
+
+      {/* Legenda de Inclinação & Ícones de Obstáculos */}
+      <div className="pointer-events-auto absolute bottom-4 left-4 z-[1000] max-w-xs rounded-xl border border-slate-700/80 bg-slate-950/90 p-3 text-[11px] text-slate-200 shadow-xl backdrop-blur-md">
+        <div className="mb-1.5 font-bold text-slate-100">Inclinação (NBR 9050)</div>
+        <div className="mb-2.5 flex flex-wrap gap-x-3 gap-y-1">
+          <span className="flex items-center gap-1">
+            <span className="h-2.5 w-3 rounded-sm bg-green-500" /> ≤3% Plano
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="h-2.5 w-3 rounded-sm bg-sky-400" /> 3–5% Leve
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="h-2.5 w-3 rounded-sm bg-amber-500" /> 5–8.3% Rampa
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="h-2.5 w-3 rounded-sm bg-red-500" /> &gt;8.3% Crítico
+          </span>
+        </div>
+
+        <div className="mb-1 font-bold text-slate-100">Obstáculos</div>
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+          {Object.entries(OBSTACLE_ICONS).map(([key, item]) => (
+            <div key={key} className="flex items-center gap-1.5">
+              <span
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                style={{ background: item.bg }}
+                dangerouslySetInnerHTML={{ __html: item.svg.replace(/14/g, "10") }}
+              />
+              <span className="truncate">{item.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {reportMode && (
         <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-[1000] rounded-full bg-purple-600/95 px-4 py-2 text-xs font-semibold text-white shadow-lg ring-2 ring-purple-300">
           Modo Pokémon GO ativo: clique no mapa para reportar um obstáculo (+25 XP)
