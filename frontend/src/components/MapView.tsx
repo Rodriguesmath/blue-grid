@@ -142,6 +142,15 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
   const arrowRotatorRef = useRef<HTMLDivElement | null>(null);
   const lastPanAtRef = useRef<number>(0);
 
+  // Recalcula a malha de tiles do Leaflet ao alternar 2D/3D (evita bordas vazias no viewport expandido)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.invalidateSize({ animate: false });
+    const t = window.setTimeout(() => map.invalidateSize({ animate: false }), 620);
+    return () => window.clearTimeout(t);
+  }, [isometric]);
+
   useImperativeHandle(ref, () => ({
     updateUserPose(lat: number, lon: number, headingDeg: number) {
       const group = layersRef.current?.chair;
