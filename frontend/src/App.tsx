@@ -527,17 +527,17 @@ export function App() {
           }`}
         >
           <PlusCircle className="h-4 w-4" />
-          {reportMode ? "Clique no mapa para marcar obstáculo" : "Reportar Obstáculo (Pokémon GO +25 XP)"}
+          {reportMode ? "Toque no mapa para marcar" : "Reportar obstáculo"}
         </button>
 
         {/* Telemetria da Cadeira (Secundário / Recolhível) */}
         <SmartChairHUD telemetry={telemetry} />
 
-        {/* Camadas do Ecossistema */}
+        {/* Camadas do Mapa */}
         <div className="rounded-[18px] border border-[#DCE7EF] bg-[#F7FAFC] p-3">
           <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#526777]">
             <Layers className="h-3.5 w-3.5 text-[#0B6E8E]" />
-            Fontes de Dados do Ecossistema
+            Camadas do mapa
           </div>
           <div className="grid grid-cols-2 gap-1.5 text-[11px]">
             {(Object.keys(ECOSYSTEM_SOURCES) as DataSource[]).map((key) => {
@@ -694,7 +694,7 @@ export function App() {
               className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-4 text-xs font-extrabold text-[#7C3AED]"
             >
               <PlusCircle className="h-4 w-4" />
-              {reportMode ? "Cancelar marcação no mapa" : "Reportar Obstáculo (Pokémon GO +25 XP)"}
+              {reportMode ? "Cancelar marcação no mapa" : "Reportar obstáculo"}
             </button>
 
             <SmartChairHUD telemetry={telemetry} />

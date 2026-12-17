@@ -177,12 +177,9 @@ export function RoutePlanner({
       {/* Opções de Rota (Estilo Design Kit "To Vieste") */}
       <div>
         <div className="mb-2 flex items-center justify-between gap-2">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-[#526777]">
-              Compare as rotas
-            </span>
-            <p className="text-[11px] text-[#526777]">Tempo, % na pista, esforço e calorias</p>
-          </div>
+          <span className="text-xs font-bold uppercase tracking-wider text-[#526777]">
+            Opções de rota
+          </span>
           {loading && <span className="shrink-0 text-xs font-semibold text-[#0B6E8E]">Calculando...</span>}
         </div>
 

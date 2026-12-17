@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Camera, MapPin, Trophy, X } from "lucide-react";
+import { AlertTriangle, MapPin, X } from "lucide-react";
 
 interface CrowdsourcingModalProps {
   coords: { lat: number; lon: number } | null;
@@ -47,9 +47,9 @@ export function CrowdsourcingModal({ coords, onClose, onSubmit }: CrowdsourcingM
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F3E8FF] text-[#7C3AED]">
-              <Trophy className="h-4 w-4" />
+              <AlertTriangle className="h-4 w-4" />
             </span>
-            <h2 className="text-base font-bold text-[#0F1F2B]">Missão Blue Grid (+25 XP)</h2>
+            <h2 className="text-base font-bold text-[#0F1F2B]">Reportar obstáculo</h2>
           </div>
           <button
             onClick={onClose}
@@ -61,19 +61,8 @@ export function CrowdsourcingModal({ coords, onClose, onSubmit }: CrowdsourcingM
 
         <p className="mt-2 flex items-center gap-1 text-xs font-medium text-[#526777]">
           <MapPin className="h-3.5 w-3.5 text-[#0B6E8E]" />
-          Coordenada: {coords.lat.toFixed(5)}, {coords.lon.toFixed(5)}
+          {coords.lat.toFixed(5)}, {coords.lon.toFixed(5)}
         </p>
-
-        {/* Simulação de Visão Computacional integrada */}
-        <div className="mt-3 rounded-[16px] border border-[#FDE68A] bg-[#FEF3C7] p-3 text-xs text-[#92400E]">
-          <div className="flex items-center gap-1.5 font-bold">
-            <Camera className="h-3.5 w-3.5" />
-            Pré-análise por Visão Computacional (Street View)
-          </div>
-          <p className="mt-1 text-[11px] leading-relaxed">
-            Ao enviar, o obstáculo entra no mapa e as rotas são recalculadas na hora.
-          </p>
-        </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
           <div>

@@ -20,7 +20,7 @@ export function SmartChairHUD({ telemetry }: SmartChairHUDProps) {
         <div className="flex items-center gap-2">
           <Cpu className="h-4 w-4 text-[#0B6E8E]" />
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#526777]">
-            Telemetria da Cadeira
+            Cadeira conectada
           </span>
         </div>
         <div className="flex items-center gap-2">

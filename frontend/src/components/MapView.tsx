@@ -347,12 +347,14 @@ export function MapView({
 
     const icon = L.divIcon({
       className: "",
-      html: `<div style="position:relative;width:32px;height:32px;display:flex;align-items:center;justify-content:center;">
-        <span class="bg-chair-radar" style="position:absolute;inset:0;border-radius:999px;background:rgba(14,165,233,0.45);"></span>
-        <div style="position:relative;width:28px;height:28px;border-radius:999px;background:#0B6E8E;border:3px solid #ffffff;box-shadow:0 4px 14px rgba(11,110,142,0.55);display:flex;align-items:center;justify-content:center;font-size:14px;">♿</div>
+      html: `<div style="position:relative;width:34px;height:34px;display:flex;align-items:center;justify-content:center;">
+        <span class="bg-chair-radar" style="position:absolute;inset:0;border-radius:999px;background:rgba(14,165,233,0.42);"></span>
+        <div style="position:relative;width:24px;height:24px;border-radius:999px;background:#0B6E8E;border:3px solid #ffffff;box-shadow:0 4px 14px rgba(11,110,142,0.55);display:flex;align-items:center;justify-content:center;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="white" stroke="white" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
+        </div>
       </div>`,
-      iconSize: [32, 32],
-      iconAnchor: [16, 16],
+      iconSize: [34, 34],
+      iconAnchor: [17, 17],
     });
     L.marker(chairPosition, { icon, zIndexOffset: 1000 }).addTo(group);
     if (isometric) {
@@ -368,30 +370,32 @@ export function MapView({
     >
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Controles de Modo de Visualização (Isométrica 3D & Calçadas) */}
+      {/* Controles de Modo de Visualização (3D & Calçadas) */}
       <div className="absolute top-28 right-3 z-[1200] flex flex-col gap-2 lg:top-4 lg:right-4">
         <button
           onClick={() => setIsometric((v) => !v)}
-          className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md transition ${
+          title="Alternar vista 3D isométrica"
+          className={`flex h-10 items-center justify-center gap-1.5 rounded-full border px-3.5 text-xs font-bold shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md transition ${
             isometric
               ? "border-[#0B6E8E] bg-[#0B6E8E] text-white"
               : "border-[#DCE7EF] bg-white/95 text-[#0F1F2B] hover:bg-[#EEF8FC]"
           }`}
         >
           <Box className="h-4 w-4" />
-          {isometric ? "Vista Isométrica 3D (Ativa)" : "Vista Isométrica 3D"}
+          {isometric ? "3D" : "2D"}
         </button>
 
         <button
           onClick={() => setShowSidewalks((v) => !v)}
-          className={`flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md transition ${
+          title="Mostrar ou ocultar calçadas"
+          className={`flex h-10 items-center justify-center gap-1.5 rounded-full border px-3.5 text-xs font-bold shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md transition ${
             showSidewalks
               ? "border-[#0B6E8E]/40 bg-[#EEF8FC]/95 text-[#0B6E8E]"
               : "border-[#DCE7EF] bg-white/95 text-[#526777] hover:bg-[#F0F5F8]"
           }`}
         >
           <Footprints className="h-4 w-4" />
-          {showSidewalks ? "Calçadas Mapeadas (On)" : "Calçadas Mapeadas (Off)"}
+          Calçadas
         </button>
       </div>
 
@@ -443,7 +447,7 @@ export function MapView({
 
       {reportMode && (
         <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-[1000] rounded-full bg-[#7C3AED] px-4 py-2 text-xs font-bold text-white shadow-lg ring-2 ring-purple-200">
-          Modo Pokémon GO ativo: clique no mapa para reportar um obstáculo (+25 XP)
+          Toque no mapa para marcar o obstáculo
         </div>
       )}
     </div>
