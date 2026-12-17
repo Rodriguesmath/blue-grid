@@ -320,15 +320,15 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
           dashArray: "6 8",
         }).addTo(group);
 
-        // Pill discreta de ETA na rota alternativa (ref. imagem3.png)
+        // Pill discreta de ETA na rota alternativa (width: max-content para nunca colapsar)
         const mid = r.coordinates[Math.floor(r.coordinates.length / 2)];
         const altIcon = L.divIcon({
           className: "",
-          html: `<div style="background:#FFFFFF;border:1px solid #DCE7EF;color:#0F1F2B;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px rgba(12,51,68,0.14);">${r.eta_minutes} min</div>`,
+          html: `<div style="display:inline-flex;align-items:center;width:max-content;transform:translate(-50%,-50%);background:#FFFFFF;border:1.5px solid #DCE7EF;color:#0F1F2B;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.2;white-space:nowrap;box-shadow:0 4px 12px rgba(12,51,68,0.16);">${r.eta_minutes} min</div>`,
           iconSize: [0, 0],
-          iconAnchor: [24, 12],
+          iconAnchor: [0, 0],
         });
-        L.marker(mid, { icon: altIcon, interactive: false }).addTo(group);
+        L.marker(mid, { icon: altIcon, interactive: false, zIndexOffset: 500 }).addTo(group);
       }
     });
 
@@ -354,15 +354,15 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
           .addTo(group);
       }
 
-      // Pill destacada de ETA na rota ativa (ref. imagem3.png)
+      // Pill destacada de ETA na rota ativa (width: max-content para nunca colapsar)
       const midActive = active.coordinates[Math.floor(active.coordinates.length / 2)];
       const activeIcon = L.divIcon({
         className: "",
-        html: `<div style="background:#0C3344;border:2px solid #FFFFFF;color:#FFFFFF;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 6px 16px rgba(12,51,68,0.32);">${active.eta_minutes} min · ${active.max_slope_pct}%</div>`,
+        html: `<div style="display:inline-flex;align-items:center;width:max-content;transform:translate(-50%,-50%);background:#0C3344;border:2px solid #FFFFFF;color:#FFFFFF;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;line-height:1.2;white-space:nowrap;box-shadow:0 6px 16px rgba(12,51,68,0.32);">${active.eta_minutes} min · ${active.max_slope_pct.toFixed(1)}%</div>`,
         iconSize: [0, 0],
-        iconAnchor: [38, 14],
+        iconAnchor: [0, 0],
       });
-      L.marker(midActive, { icon: activeIcon, interactive: false }).addTo(group);
+      L.marker(midActive, { icon: activeIcon, interactive: false, zIndexOffset: 600 }).addTo(group);
     }
   }, [routes, selectedObjective]);
 
