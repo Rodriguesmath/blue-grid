@@ -324,13 +324,11 @@ export function App() {
             simSpeed={simSpeed}
             voiceEnabled={voiceEnabled}
             onToggleNav={() => {
-              setIsSimulating((s) => {
-                const starting = !s;
-                if (starting && simStep === 0 && simPoints.length > 0) {
-                  speak(`Navegação iniciada. Siga pela ${simPoints[0].street}.`, "critical");
-                }
-                return starting;
-              });
+              const starting = !isSimulating;
+              setIsSimulating(starting);
+              if (starting && simStep === 0 && simPoints.length > 0) {
+                void speak(`Navegação iniciada. Siga pela ${simPoints[0].street}.`, "critical");
+              }
             }}
             onResetNav={resetSim}
             onToggleSpeed={() => setSimSpeed((s) => (s === 1 ? 2 : 1))}

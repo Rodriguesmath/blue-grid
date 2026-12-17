@@ -1,28 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MultimodalAlert } from "../types";
 
-const PREFERRED_VOICE_KEYWORDS = [
-  "natural",
-  "neural",
-  "google português",
-  "francisca",
-  "antonio",
-  "thalita",
-  "luciana",
-];
-
-function pickBestPtBrVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
-  const ptVoices = voices.filter((v) => v.lang.toLowerCase().startsWith("pt"));
-  if (ptVoices.length === 0) return null;
-  const ptBrVoices = ptVoices.filter((v) => v.lang.toLowerCase() === "pt-br");
-  const pool = ptBrVoices.length > 0 ? ptBrVoices : ptVoices;
-  for (const kw of PREFERRED_VOICE_KEYWORDS) {
-    const match = pool.find((v) => v.name.toLowerCase().includes(kw));
-    if (match) return match;
-  }
-  return pool[0];
-}
-
 function normalizeSpeechText(raw: string): string {
   return raw
     .replace(/\(<\s*(\d+)\s*cm\)/gi, "menor que $1 centímetros")
@@ -38,56 +16,46 @@ function normalizeSpeechText(raw: string): string {
 export function useMultimodalAlerts(voiceEnabled: boolean) {
   const [activeAlert, setActiveAlert] = useState<MultimodalAlert | null>(null);
   const spokenIdsRef = useRef<Set<string>>(new Set());
-  const bestVoiceRef = useRef<SpeechSynthesisVoice | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const objectUrlRef = useRef<string | null>(null);
   const lastSpokenAtRef = useRef<number>(0);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    audioElRef.current = new Audio();
-    audioElRef.current.preload = "auto";
+    const audio = new Audio();
+    audio.preload = "auto";
+    audioElRef.current = audio;
 
+    // Garante que nenhuma voz robótica residual do navegador fique ativa
     if ("speechSynthesis" in window) {
-      const updateVoices = () => {
-        const voices = window.speechSynthesis.getVoices();
-        if (voices.length > 0) bestVoiceRef.current = pickBestPtBrVoice(voices);
-      };
-      updateVoices();
-      window.speechSynthesis.addEventListener?.("voiceschanged", updateVoices);
-      return () => {
-        window.speechSynthesis.removeEventListener?.("voiceschanged", updateVoices);
-      };
+      window.speechSynthesis.cancel();
     }
+
+    return () => {
+      abortRef.current?.abort();
+      audio.pause();
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+    };
   }, []);
 
   const stopCurrentAudio = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
     if (audioElRef.current) {
       audioElRef.current.pause();
-      audioElRef.current.removeAttribute("src");
+      audioElRef.current.currentTime = 0;
     }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-  }, []);
-
-  const speakFallback = useCallback((cleanText: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    try {
-      const synth = window.speechSynthesis;
-      if (synth.paused) synth.resume();
-      const utter = new SpeechSynthesisUtterance(cleanText);
-      utter.lang = "pt-BR";
-      if (bestVoiceRef.current) utter.voice = bestVoiceRef.current;
-      utter.rate = 0.98;
-      utter.pitch = 1.02;
-      synth.speak(utter);
-    } catch {
-      // Ignora bloqueio de áudio
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
     }
   }, []);
 
   const speak = useCallback(
-    (text: string, priority: "normal" | "critical" = "normal") => {
+    async (text: string, priority: "normal" | "critical" = "normal") => {
       if (!voiceEnabled || typeof window === "undefined") return;
 
       const now = Date.now();
@@ -99,27 +67,32 @@ export function useMultimodalAlerts(voiceEnabled: boolean) {
 
       const cleanText = normalizeSpeechText(text);
       lastSpokenAtRef.current = now;
+      stopCurrentAudio();
 
-      if (!audio) {
-        speakFallback(cleanText);
-        return;
-      }
+      if (!audio) return;
 
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      // Desbloqueia o elemento de áudio no contexto do gesto do usuário
+      const controller = new AbortController();
+      abortRef.current = controller;
 
-      audio.pause();
-      audio.src = `/api/tts?text=${encodeURIComponent(cleanText)}`;
-      audio.onerror = () => speakFallback(cleanText);
-      const playPromise = audio.play();
-      if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(() => {
-          speakFallback(cleanText);
+      try {
+        const res = await fetch(`/api/tts?text=${encodeURIComponent(cleanText)}`, {
+          signal: controller.signal,
         });
+        if (!res.ok) return;
+
+        const blob = await res.blob();
+        if (controller.signal.aborted) return;
+
+        const url = URL.createObjectURL(blob);
+        objectUrlRef.current = url;
+        audio.src = url;
+        await audio.play();
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
       }
     },
-    [voiceEnabled, speakFallback]
+    [voiceEnabled, stopCurrentAudio]
   );
 
   const triggerAlert = useCallback(
@@ -127,7 +100,7 @@ export function useMultimodalAlerts(voiceEnabled: boolean) {
       setActiveAlert(alert);
       if (!spokenIdsRef.current.has(alert.id)) {
         spokenIdsRef.current.add(alert.id);
-        speak(
+        void speak(
           speakText || `${alert.title}. ${alert.message}`,
           alert.severity === "critical" ? "critical" : "normal"
         );
