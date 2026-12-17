@@ -1,6 +1,6 @@
-# Blue Grid — MVP Hackathon
+# Blue Grid
 
-Ecossistema integrado de mobilidade acessível para cadeirantes, ambientado no **Centro de Campina Grande (PB)**.
+Mapa de rotas acessíveis para cadeirantes no **Centro de Campina Grande (PB)**, com altimetria SRTM 30m, dados de calçadas do OpenStreetMap, alertas por voz neural e relato colaborativo de obstáculos.
 
 ## Como rodar o protótipo
 

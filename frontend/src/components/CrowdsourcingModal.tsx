@@ -71,8 +71,7 @@ export function CrowdsourcingModal({ coords, onClose, onSubmit }: CrowdsourcingM
             Pré-análise por Visão Computacional (Street View)
           </div>
           <p className="mt-1 text-[11px] leading-relaxed">
-            Ao enviar, a rede valida automaticamente o padrão visual (degrau, tapume ou piso irregular) e
-            recalcula as rotas acessíveis em tempo real.
+            Ao enviar, o obstáculo entra no mapa e as rotas são recalculadas na hora.
           </p>
         </div>
 
