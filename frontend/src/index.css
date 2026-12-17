@@ -35,13 +35,14 @@ body,
 
 .isometric-map .leaflet-container {
   position: absolute;
-  top: -35%;
-  left: -35%;
-  width: 170%;
-  height: 170%;
-  transform: perspective(1100px) rotateX(40deg) rotateZ(-6deg) scale(1.18);
-  transform-origin: center 58%;
-  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  top: -45%;
+  left: -45%;
+  width: 190%;
+  height: 190%;
+  transform: perspective(1100px) rotateX(40deg) rotateZ(var(--map-rot-z, -6deg)) scale(1.18);
+  transform-origin: center 56%;
+  transition: transform 0.12s linear;
+  will-change: transform;
 }
 
 .isometric-map::after {

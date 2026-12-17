@@ -142,6 +142,7 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
   const chairMarkerRef = useRef<L.Marker | null>(null);
   const arrowRotatorRef = useRef<HTMLDivElement | null>(null);
   const lastPanAtRef = useRef<number>(0);
+  const unwrappedRotZRef = useRef<number>(-6);
 
   // Recalcula a malha de tiles do Leaflet ao alternar 2D/3D (evita bordas vazias no viewport expandido)
   useEffect(() => {
@@ -192,6 +193,17 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
         }
       }
 
+      // Heading-up: rotaciona o mapa para que a direção do movimento fique sempre para cima
+      if (isometricRef.current && containerRef.current) {
+        const targetZ = -headingDeg;
+        const delta = ((targetZ - unwrappedRotZRef.current + 540) % 360) - 180;
+        unwrappedRotZRef.current += delta;
+        containerRef.current.style.setProperty(
+          "--map-rot-z",
+          `${unwrappedRotZRef.current.toFixed(2)}deg`
+        );
+      }
+
       const now = performance.now();
       if (now - lastPanAtRef.current > 360) {
         lastPanAtRef.current = now;
@@ -216,6 +228,8 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
       }
       chairMarkerRef.current = null;
       arrowRotatorRef.current = null;
+      unwrappedRotZRef.current = -6;
+      containerRef.current?.style.setProperty("--map-rot-z", "-6deg");
     },
   }));
 
