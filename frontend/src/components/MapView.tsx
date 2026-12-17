@@ -69,14 +69,29 @@ function offsetSegment(
   ];
 }
 
-function sidewalkStyle(edge: MapEdge): { color: string; dashArray?: string; label: string } {
+function sidewalkStyle(
+  edge: MapEdge,
+  sideStatus: "yes" | "no" | "nao_mapeado"
+): { color: string; dashArray?: string; opacity: number; label: string } {
+  if (sideStatus === "no") {
+    return { color: "#ef4444", dashArray: "3 5", opacity: 0.75, label: "Sem calçada (OSM)" };
+  }
+  if (edge.surface_quality <= 2) {
+    return { color: "#f59e0b", dashArray: "6 3", opacity: 0.8, label: `Piso ${edge.surface}` };
+  }
   if (!edge.has_ramp) {
-    return { color: "#f97316", dashArray: "4 4", label: "Sem rampa na esquina" };
+    return {
+      color: "#f97316",
+      dashArray: "4 4",
+      opacity: sideStatus === "yes" ? 0.8 : 0.45,
+      label: "Sem rampa confirmada",
+    };
   }
-  if (edge.width_m < 1.5 || edge.surface_quality <= 2) {
-    return { color: "#f59e0b", dashArray: "6 3", label: "Calçada estreita / piso irregular" };
-  }
-  return { color: "#22d3ee", label: "Calçada acessível" };
+  return {
+    color: "#22d3ee",
+    opacity: sideStatus === "yes" ? 0.88 : 0.4,
+    label: sideStatus === "yes" ? "Calçada mapeada (OSM)" : "Calçada estimada",
+  };
 }
 export function MapView({
   center,
@@ -148,7 +163,7 @@ export function MapView({
     };
   }, [center.lat, center.lon]);
 
-  // Camada de Mapeamento de Calçadas (bordas esquerda e direita)
+  // Camada de Mapeamento de Calçadas (dados reais do OSM onde mapeados + estimativa)
   useEffect(() => {
     const group = layersRef.current?.sidewalks;
     if (!group) return;
@@ -159,14 +174,27 @@ export function MapView({
     edges.forEach((edge) => {
       const enabled = activeSources[edge.source];
       if (!enabled) return;
-      const style = sidewalkStyle(edge);
-      const tooltip = `Calçada: ${edge.street} • ${style.label} • Largura: ${edge.width_m}m • Piso: ${edge.surface_quality}/5 • Rampa: ${edge.has_ramp ? "Sim" : "Não"}`;
 
-      for (const side of [offsetDeg, -offsetDeg]) {
-        L.polyline(offsetSegment(edge.coords, side), {
+      const sides: { offset: number; status: "yes" | "no" | "nao_mapeado" }[] = [
+        { offset: offsetDeg, status: edge.sidewalk_left },
+        { offset: -offsetDeg, status: edge.sidewalk_right },
+      ];
+
+      for (const s of sides) {
+        const style = sidewalkStyle(edge, s.status);
+        const tactileTxt =
+          edge.tactile_paving === "yes"
+            ? "Sim (OSM)"
+            : edge.tactile_paving === "no"
+              ? "Não (OSM)"
+              : "Não informado";
+        const originTxt = edge.osm_tagged ? "Dados reais OSM" : "Estimado (sem tag OSM)";
+        const tooltip = `Calçada: ${edge.street} • ${style.label} • Piso: ${edge.surface} • Piso tátil: ${tactileTxt} • [${originTxt}]`;
+
+        L.polyline(offsetSegment(edge.coords, s.offset), {
           color: style.color,
-          weight: 2,
-          opacity: 0.72,
+          weight: s.status === "yes" ? 2.5 : 1.8,
+          opacity: style.opacity,
           dashArray: style.dashArray,
         })
           .bindTooltip(tooltip, { sticky: true })

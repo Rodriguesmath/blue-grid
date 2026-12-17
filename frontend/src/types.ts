@@ -26,9 +26,15 @@ export interface MapEdge {
   v: string;
   street: string;
   slope_pct: number;
+  surface: string;
+  surface_from_osm: boolean;
   surface_quality: number;
   width_m: number;
   has_ramp: boolean;
+  sidewalk_left: "yes" | "no" | "nao_mapeado";
+  sidewalk_right: "yes" | "no" | "nao_mapeado";
+  tactile_paving: string | null;
+  osm_tagged: boolean;
   source: DataSource;
   coords: [[number, number], [number, number]];
 }

@@ -94,6 +94,28 @@ def fetch_real_elevations(coords: list[tuple[float, float]]) -> list[float]:
     return elevations
 
 
+SURFACE_QUALITY_MAP = {
+    "asphalt": (5, "Asfalto"),
+    "concrete": (5, "Concreto"),
+    "paved": (4, "Pavimentado"),
+    "paving_stones": (4, "Piso intertravado"),
+    "sett": (2, "Paralelepípedo"),
+    "cobblestone": (2, "Paralelepípedo"),
+    "unhewn_cobblestone": (1, "Pedra irregular"),
+    "grass": (1, "Grama / Terra"),
+}
+
+HIGHWAY_DEFAULT_WIDTH = {
+    "pedestrian": 2.6,
+    "primary": 2.0,
+    "secondary": 1.8,
+    "tertiary": 1.5,
+    "living_street": 1.6,
+    "residential": 1.35,
+    "unclassified": 1.3,
+}
+
+
 def classify_slope_nbr9050(slope_pct: float) -> str:
     """Classifica inclinação segundo limiares da NBR 9050."""
     if slope_pct <= 5.0:
@@ -136,6 +158,26 @@ def build_graph_from_osm(osm_data: dict) -> dict:
         tags = way["tags"]
         street_name = tags["name"]
         highway = tags["highway"]
+        raw_surface = tags.get("surface")
+        sw_both = tags.get("sidewalk:both") or tags.get("sidewalk")
+        sw_left = tags.get("sidewalk:left") or sw_both or ("yes" if highway == "pedestrian" else "nao_mapeado")
+        sw_right = tags.get("sidewalk:right") or sw_both or ("yes" if highway == "pedestrian" else "nao_mapeado")
+        tactile = tags.get("tactile_paving")
+        kerb = tags.get("kerb")
+        wheelchair_tag = tags.get("wheelchair")
+
+        if raw_surface and raw_surface in SURFACE_QUALITY_MAP:
+            surface_quality, surface_label = SURFACE_QUALITY_MAP[raw_surface]
+            surface_from_osm = True
+        else:
+            surface_quality = 4 if highway in ("pedestrian", "primary", "secondary") else 3
+            surface_label = "Não informado no OSM"
+            surface_from_osm = False
+
+        osm_tagged = bool(raw_surface or sw_both or tags.get("sidewalk:left") or tags.get("sidewalk:right") or tactile or wheelchair_tag)
+        width_m = HIGHWAY_DEFAULT_WIDTH.get(highway, 1.4)
+        has_ramp = (kerb == "flush") or (wheelchair_tag == "yes") or (tactile == "yes") or (highway in ("pedestrian", "primary"))
+
         nds = way["nodes"]
         for i in range(len(nds) - 1):
             u, v = nds[i], nds[i + 1]
@@ -145,11 +187,7 @@ def build_graph_from_osm(osm_data: dict) -> dict:
             lat2, lon2 = raw_nodes[v]
             dist = max(3.0, round(haversine_m(lat1, lon1, lat2, lon2), 1))
 
-            seed_val = (u * 31 + v * 17 + idx_w) % 100
-            source = sources[seed_val % len(sources)]
-            surface_quality = 5 if highway in ("pedestrian", "primary") else (2 + (seed_val % 4))
-            width_m = round(1.2 + ((seed_val % 14) / 10.0), 2)
-            has_ramp = (seed_val % 6) != 0
+            source = "curated" if osm_tagged else sources[(u + v + idx_w) % len(sources)]
 
             adj.setdefault(u, set()).add(v)
             adj.setdefault(v, set()).add(u)
@@ -159,9 +197,15 @@ def build_graph_from_osm(osm_data: dict) -> dict:
                 "street": street_name,
                 "highway": highway,
                 "distance_m": dist,
+                "surface": surface_label,
+                "surface_from_osm": surface_from_osm,
                 "surface_quality": surface_quality,
                 "width_m": width_m,
                 "has_ramp": has_ramp,
+                "sidewalk_left": sw_left,
+                "sidewalk_right": sw_right,
+                "tactile_paving": tactile,
+                "osm_tagged": osm_tagged,
                 "source": source,
                 "blocked": False,
             })
