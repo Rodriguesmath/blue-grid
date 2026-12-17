@@ -238,9 +238,19 @@ export function MapView({
         L.polyline(r.coordinates, {
           color: "#94a3b8",
           weight: 3,
-          opacity: 0.35,
+          opacity: 0.45,
           dashArray: "6 8",
         }).addTo(group);
+
+        // Pill discreta de ETA na rota alternativa (ref. imagem3.png)
+        const mid = r.coordinates[Math.floor(r.coordinates.length / 2)];
+        const altIcon = L.divIcon({
+          className: "",
+          html: `<div style="background:#FFFFFF;border:1px solid #DCE7EF;color:#0F1F2B;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px rgba(12,51,68,0.14);">${r.eta_minutes} min</div>`,
+          iconSize: [0, 0],
+          iconAnchor: [24, 12],
+        });
+        L.marker(mid, { icon: altIcon, interactive: false }).addTo(group);
       }
     });
 
@@ -265,6 +275,16 @@ export function MapView({
           .bindTooltip(`${segStreet} • Inclinação: ${segSlope}%`, { sticky: true })
           .addTo(group);
       }
+
+      // Pill destacada de ETA na rota ativa (ref. imagem3.png)
+      const midActive = active.coordinates[Math.floor(active.coordinates.length / 2)];
+      const activeIcon = L.divIcon({
+        className: "",
+        html: `<div style="background:#0C3344;border:2px solid #FFFFFF;color:#FFFFFF;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 6px 16px rgba(12,51,68,0.32);">${active.eta_minutes} min · ${active.max_slope_pct}%</div>`,
+        iconSize: [0, 0],
+        iconAnchor: [38, 14],
+      });
+      L.marker(midActive, { icon: activeIcon, interactive: false }).addTo(group);
     }
   }, [routes, selectedObjective]);
 
@@ -370,15 +390,15 @@ export function MapView({
     >
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Controles de Modo de Visualização (3D & Calçadas) */}
-      <div className="absolute top-28 right-3 z-[1200] flex flex-col gap-2 lg:top-4 lg:right-4">
+      {/* Pílula agrupada de controles (ref. imagem3.png & imagem4.png) */}
+      <div className="absolute top-28 right-3 z-[1200] flex flex-col divide-y divide-[#DCE7EF] overflow-hidden rounded-[18px] border border-[#DCE7EF] bg-white/95 shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md lg:top-4 lg:right-4">
         <button
           onClick={() => setIsometric((v) => !v)}
           title="Alternar vista 3D isométrica"
-          className={`flex h-10 items-center justify-center gap-1.5 rounded-full border px-3.5 text-xs font-bold shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md transition ${
+          className={`flex h-11 items-center justify-center gap-1.5 px-3.5 text-xs font-bold transition ${
             isometric
-              ? "border-[#0B6E8E] bg-[#0B6E8E] text-white"
-              : "border-[#DCE7EF] bg-white/95 text-[#0F1F2B] hover:bg-[#EEF8FC]"
+              ? "bg-[#0B6E8E] text-white"
+              : "text-[#0F1F2B] hover:bg-[#EEF8FC]"
           }`}
         >
           <Box className="h-4 w-4" />
@@ -388,10 +408,10 @@ export function MapView({
         <button
           onClick={() => setShowSidewalks((v) => !v)}
           title="Mostrar ou ocultar calçadas"
-          className={`flex h-10 items-center justify-center gap-1.5 rounded-full border px-3.5 text-xs font-bold shadow-[0_8px_24px_-6px_rgba(12,51,68,0.22)] backdrop-blur-md transition ${
+          className={`flex h-11 items-center justify-center gap-1.5 px-3.5 text-xs font-bold transition ${
             showSidewalks
-              ? "border-[#0B6E8E]/40 bg-[#EEF8FC]/95 text-[#0B6E8E]"
-              : "border-[#DCE7EF] bg-white/95 text-[#526777] hover:bg-[#F0F5F8]"
+              ? "bg-[#EEF8FC] text-[#0B6E8E]"
+              : "text-[#526777] hover:bg-[#F0F5F8]"
           }`}
         >
           <Footprints className="h-4 w-4" />

@@ -9,6 +9,7 @@ import {
   Play,
   PlusCircle,
   Sparkles,
+  Square,
   Trophy,
   X,
 } from "lucide-react";
@@ -564,6 +565,16 @@ export function App() {
         </div>
       </aside>
 
+      {/* Pílula circular de velocidade flutuante no mobile durante navegação (ref. imagem3.png) */}
+      {isNavActive && !sheetExpanded && (
+        <div className="bg-anim-pop pointer-events-none absolute bottom-32 left-3 z-[1280] flex h-14 w-14 flex-col items-center justify-center rounded-full border border-[#DCE7EF] bg-white/95 shadow-[0_8px_24px_rgba(12,51,68,0.18)] backdrop-blur-md lg:hidden">
+          <span className="bg-tabular text-sm font-extrabold leading-none text-[#0F1F2B]">
+            {telemetry.speedKmh.toFixed(1)}
+          </span>
+          <span className="text-[9px] font-bold text-[#526777]">km/h</span>
+        </div>
+      )}
+
       {/* MOBILE BOTTOM SHEET (< lg): Expansível com 1 toque */}
       <section className="pointer-events-auto absolute right-0 bottom-0 left-0 z-[1300] rounded-t-[28px] border-t border-white/80 bg-white/96 px-4 pt-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-12px_36px_-8px_rgba(12,51,68,0.22)] backdrop-blur-xl lg:hidden">
         <button
@@ -608,17 +619,36 @@ export function App() {
           </button>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            {!sheetExpanded && (
+            {!sheetExpanded && isNavActive ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleToggleNav}
+                  aria-label={isSimulating ? "Pausar" : "Retomar"}
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-[#F0F5F8] text-[#0F1F2B] transition hover:bg-[#DCE7EF]"
+                >
+                  {isSimulating ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={resetSim}
+                  aria-label="Encerrar"
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-[#DC2626] text-white shadow-sm transition hover:bg-[#B91C1C]"
+                >
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                </button>
+              </>
+            ) : !sheetExpanded ? (
               <button
                 type="button"
                 disabled={!activeRoute}
                 onClick={handleToggleNav}
                 className="flex h-11 items-center gap-1.5 rounded-full bg-[#0C3344] px-4 text-xs font-extrabold text-white shadow-sm disabled:opacity-40"
               >
-                {isSimulating ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                {isSimulating ? "Pausar" : "IR"}
+                <Play className="h-3.5 w-3.5" />
+                IR
               </button>
-            )}
+            ) : null}
             <button
               type="button"
               onClick={() => setSheetExpanded((e) => !e)}
