@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
+import { Box, Footprints } from "lucide-react";
 import type { DataSource, Landmark, MapEdge, Objective, Obstacle, RouteOption } from "../types";
 
 interface MapViewProps {
@@ -51,6 +52,32 @@ const OBSTACLE_ICONS: Record<string, { bg: string; label: string; svg: string }>
   },
 };
 
+function offsetSegment(
+  coords: [[number, number], [number, number]],
+  offsetDeg: number
+): [[number, number], [number, number]] {
+  const [[lat1, lon1], [lat2, lon2]] = coords;
+  const dLat = lat2 - lat1;
+  const dLon = lon2 - lon1;
+  const len = Math.hypot(dLat, dLon) || 1;
+  // Vetor normal perpendicular
+  const nLat = (-dLon / len) * offsetDeg;
+  const nLon = (dLat / len) * offsetDeg;
+  return [
+    [lat1 + nLat, lon1 + nLon],
+    [lat2 + nLat, lon2 + nLon],
+  ];
+}
+
+function sidewalkStyle(edge: MapEdge): { color: string; dashArray?: string; label: string } {
+  if (!edge.has_ramp) {
+    return { color: "#f97316", dashArray: "4 4", label: "Sem rampa na esquina" };
+  }
+  if (edge.width_m < 1.5 || edge.surface_quality <= 2) {
+    return { color: "#f59e0b", dashArray: "6 3", label: "Calçada estreita / piso irregular" };
+  }
+  return { color: "#22d3ee", label: "Calçada acessível" };
+}
 export function MapView({
   center,
   edges,
@@ -64,10 +91,13 @@ export function MapView({
   onMapClickForReport,
   onVerifyObstacle,
 }: MapViewProps) {
+  const [isometric, setIsometric] = useState(false);
+  const [showSidewalks, setShowSidewalks] = useState(true);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layersRef = useRef<{
     edges: L.LayerGroup;
+    sidewalks: L.LayerGroup;
     routes: L.LayerGroup;
     landmarks: L.LayerGroup;
     obstacles: L.LayerGroup;
@@ -97,6 +127,7 @@ export function MapView({
 
     layersRef.current = {
       edges: L.layerGroup().addTo(map),
+      sidewalks: L.layerGroup().addTo(map),
       routes: L.layerGroup().addTo(map),
       landmarks: L.layerGroup().addTo(map),
       obstacles: L.layerGroup().addTo(map),
@@ -116,6 +147,33 @@ export function MapView({
       mapRef.current = null;
     };
   }, [center.lat, center.lon]);
+
+  // Camada de Mapeamento de Calçadas (bordas esquerda e direita)
+  useEffect(() => {
+    const group = layersRef.current?.sidewalks;
+    if (!group) return;
+    group.clearLayers();
+    if (!showSidewalks) return;
+
+    const offsetDeg = 0.000038; // ~4m do eixo da via
+    edges.forEach((edge) => {
+      const enabled = activeSources[edge.source];
+      if (!enabled) return;
+      const style = sidewalkStyle(edge);
+      const tooltip = `Calçada: ${edge.street} • ${style.label} • Largura: ${edge.width_m}m • Piso: ${edge.surface_quality}/5 • Rampa: ${edge.has_ramp ? "Sim" : "Não"}`;
+
+      for (const side of [offsetDeg, -offsetDeg]) {
+        L.polyline(offsetSegment(edge.coords, side), {
+          color: style.color,
+          weight: 2,
+          opacity: 0.72,
+          dashArray: style.dashArray,
+        })
+          .bindTooltip(tooltip, { sticky: true })
+          .addTo(group);
+      }
+    });
+  }, [edges, activeSources, showSidewalks]);
 
   // Camada de arestas colorida pela inclinação real (NBR 9050)
   useEffect(() => {
@@ -266,16 +324,50 @@ export function MapView({
       iconAnchor: [14, 14],
     });
     L.marker(chairPosition, { icon, zIndexOffset: 1000 }).addTo(group);
-  }, [chairPosition]);
+    if (isometric) {
+      mapRef.current?.panTo(chairPosition, { animate: true, duration: 0.35 });
+    }
+  }, [chairPosition, isometric]);
 
   return (
-    <div className={`relative h-full w-full ${reportMode ? "cursor-crosshair" : ""}`}>
+    <div
+      className={`relative h-full w-full overflow-hidden ${
+        isometric ? "isometric-map" : "flat-map"
+      } ${reportMode ? "cursor-crosshair" : ""}`}
+    >
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Legenda de Inclinação & Ícones de Obstáculos */}
+      {/* Controles de Modo de Visualização (Isométrica 3D & Calçadas) */}
+      <div className="absolute top-4 right-4 z-[1200] flex flex-col gap-2">
+        <button
+          onClick={() => setIsometric((v) => !v)}
+          className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold shadow-lg backdrop-blur-md transition ${
+            isometric
+              ? "border-sky-400 bg-sky-500 text-slate-950"
+              : "border-slate-700 bg-slate-950/90 text-slate-200 hover:bg-slate-900"
+          }`}
+        >
+          <Box className="h-4 w-4" />
+          {isometric ? "Vista Isométrica 3D (Ativa)" : "Vista Isométrica 3D"}
+        </button>
+
+        <button
+          onClick={() => setShowSidewalks((v) => !v)}
+          className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold shadow-lg backdrop-blur-md transition ${
+            showSidewalks
+              ? "border-cyan-400/60 bg-cyan-950/90 text-cyan-200"
+              : "border-slate-700 bg-slate-950/90 text-slate-400 hover:bg-slate-900"
+          }`}
+        >
+          <Footprints className="h-4 w-4" />
+          {showSidewalks ? "Calçadas Mapeadas (On)" : "Calçadas Mapeadas (Off)"}
+        </button>
+      </div>
+
+      {/* Legenda de Inclinação, Calçadas & Ícones de Obstáculos */}
       <div className="pointer-events-auto absolute bottom-4 left-4 z-[1000] max-w-xs rounded-xl border border-slate-700/80 bg-slate-950/90 p-3 text-[11px] text-slate-200 shadow-xl backdrop-blur-md">
         <div className="mb-1.5 font-bold text-slate-100">Inclinação (NBR 9050)</div>
-        <div className="mb-2.5 flex flex-wrap gap-x-3 gap-y-1">
+        <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1">
           <span className="flex items-center gap-1">
             <span className="h-2.5 w-3 rounded-sm bg-green-500" /> ≤3% Plano
           </span>
@@ -287,6 +379,19 @@ export function MapView({
           </span>
           <span className="flex items-center gap-1">
             <span className="h-2.5 w-3 rounded-sm bg-red-500" /> &gt;8.3% Crítico
+          </span>
+        </div>
+
+        <div className="mb-1 font-bold text-slate-100">Calçadas</div>
+        <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1">
+          <span className="flex items-center gap-1">
+            <span className="h-0.5 w-3.5 bg-cyan-400" /> Acessível
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="h-0.5 w-3.5 border-b-2 border-dashed border-amber-500" /> Estreita/Piso
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="h-0.5 w-3.5 border-b-2 border-dashed border-orange-500" /> Sem rampa
           </span>
         </div>
 
