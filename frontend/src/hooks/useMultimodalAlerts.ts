@@ -39,31 +39,31 @@ export function useMultimodalAlerts(voiceEnabled: boolean) {
   const [activeAlert, setActiveAlert] = useState<MultimodalAlert | null>(null);
   const spokenIdsRef = useRef<Set<string>>(new Set());
   const bestVoiceRef = useRef<SpeechSynthesisVoice | null>(null);
-  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
-  const activeUrlRef = useRef<string | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
   const lastSpokenAtRef = useRef<number>(0);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    const updateVoices = () => {
-      const voices = window.speechSynthesis.getVoices();
-      if (voices.length > 0) bestVoiceRef.current = pickBestPtBrVoice(voices);
-    };
-    updateVoices();
-    window.speechSynthesis.addEventListener?.("voiceschanged", updateVoices);
-    return () => {
-      window.speechSynthesis.removeEventListener?.("voiceschanged", updateVoices);
-    };
+    if (typeof window === "undefined") return;
+    audioElRef.current = new Audio();
+    audioElRef.current.preload = "auto";
+
+    if ("speechSynthesis" in window) {
+      const updateVoices = () => {
+        const voices = window.speechSynthesis.getVoices();
+        if (voices.length > 0) bestVoiceRef.current = pickBestPtBrVoice(voices);
+      };
+      updateVoices();
+      window.speechSynthesis.addEventListener?.("voiceschanged", updateVoices);
+      return () => {
+        window.speechSynthesis.removeEventListener?.("voiceschanged", updateVoices);
+      };
+    }
   }, []);
 
   const stopCurrentAudio = useCallback(() => {
-    if (activeAudioRef.current) {
-      activeAudioRef.current.pause();
-      activeAudioRef.current = null;
-    }
-    if (activeUrlRef.current) {
-      URL.revokeObjectURL(activeUrlRef.current);
-      activeUrlRef.current = null;
+    if (audioElRef.current) {
+      audioElRef.current.pause();
+      audioElRef.current.removeAttribute("src");
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -87,42 +87,39 @@ export function useMultimodalAlerts(voiceEnabled: boolean) {
   }, []);
 
   const speak = useCallback(
-    async (text: string, priority: "normal" | "critical" = "normal") => {
+    (text: string, priority: "normal" | "critical" = "normal") => {
       if (!voiceEnabled || typeof window === "undefined") return;
 
       const now = Date.now();
-      const isPlaying = activeAudioRef.current && !activeAudioRef.current.paused;
+      const audio = audioElRef.current;
+      const isPlaying = Boolean(audio && !audio.paused && audio.currentTime > 0 && !audio.ended);
       if (isPlaying && priority !== "critical" && now - lastSpokenAtRef.current < 2800) {
         return;
       }
 
       const cleanText = normalizeSpeechText(text);
       lastSpokenAtRef.current = now;
-      stopCurrentAudio();
 
-      try {
-        const res = await fetch(`/api/tts?text=${encodeURIComponent(cleanText)}`);
-        if (!res.ok) throw new Error("TTS neural indisponível");
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const audio = new Audio(url);
-        activeAudioRef.current = audio;
-        activeUrlRef.current = url;
-        audio.onended = () => {
-          if (activeUrlRef.current === url) {
-            URL.revokeObjectURL(url);
-            activeUrlRef.current = null;
-          }
-          if (activeAudioRef.current === audio) {
-            activeAudioRef.current = null;
-          }
-        };
-        await audio.play();
-      } catch {
+      if (!audio) {
         speakFallback(cleanText);
+        return;
+      }
+
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+
+      audio.pause();
+      audio.src = `/api/tts?text=${encodeURIComponent(cleanText)}`;
+      audio.onerror = () => speakFallback(cleanText);
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {
+          speakFallback(cleanText);
+        });
       }
     },
-    [voiceEnabled, stopCurrentAudio, speakFallback]
+    [voiceEnabled, speakFallback]
   );
 
   const triggerAlert = useCallback(
@@ -130,7 +127,7 @@ export function useMultimodalAlerts(voiceEnabled: boolean) {
       setActiveAlert(alert);
       if (!spokenIdsRef.current.has(alert.id)) {
         spokenIdsRef.current.add(alert.id);
-        void speak(
+        speak(
           speakText || `${alert.title}. ${alert.message}`,
           alert.severity === "critical" ? "critical" : "normal"
         );
