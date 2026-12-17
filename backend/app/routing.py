@@ -235,6 +235,67 @@ class BlueGridRouter:
         self._apply_obstacle_to_graph(self.nx_graph, new_obs)
         return new_obs
 
+    def list_places(self, query: str = "") -> list[dict]:
+        """Retorna marcos e todas as ruas reais do Centro de Campina Grande para busca livre."""
+        q = query.strip().lower()
+        places: list[dict] = []
+        seen_names: set[str] = set()
+
+        for lm in self.raw_graph.get("landmarks", []):
+            places.append({
+                "id": lm["id"],
+                "name": lm["name"],
+                "node_id": lm["node_id"],
+                "lat": lm["lat"],
+                "lon": lm["lon"],
+                "kind": "landmark",
+            })
+            seen_names.add(lm["name"].lower())
+
+        # Agrupa arestas por nome de rua e escolhe o nó central de cada rua
+        street_nodes: dict[str, list[str]] = {}
+        for edge in self.raw_graph.get("edges", []):
+            street = edge.get("street")
+            if not street or street.lower() in seen_names:
+                continue
+            street_nodes.setdefault(street, []).append(edge["u"])
+
+        nodes = self.raw_graph["nodes"]
+        for street, nids in sorted(street_nodes.items()):
+            mid_nid = nids[len(nids) // 2]
+            nd = nodes[mid_nid]
+            places.append({
+                "id": f"street-{mid_nid}",
+                "name": street,
+                "node_id": mid_nid,
+                "lat": nd["lat"],
+                "lon": nd["lon"],
+                "kind": "street",
+            })
+
+        if q:
+            places = [p for p in places if q in p["name"].lower()]
+        return places[:40]
+
+    def nearest_place(self, lat: float, lon: float) -> dict:
+        """Encontra o nó e a rua real mais próxima de qualquer clique no mapa."""
+        nodes = self.raw_graph["nodes"]
+        nearest_id = min(
+            nodes.keys(),
+            key=lambda nid: haversine_m(lat, lon, nodes[nid]["lat"], nodes[nid]["lon"]),
+        )
+        nd = nodes[nearest_id]
+        nbrs = list(self.nx_graph.neighbors(nearest_id))
+        street = self.nx_graph[nearest_id][nbrs[0]].get("street", "Via do Centro") if nbrs else "Via do Centro"
+        return {
+            "id": f"pin-{nearest_id}",
+            "name": street,
+            "node_id": nearest_id,
+            "lat": nd["lat"],
+            "lon": nd["lon"],
+            "kind": "pin",
+        }
+
     def verify_obstacle(self, obs_id: str, action: Literal["confirm", "resolve"]) -> dict | None:
         for obs in self.obstacles:
             if obs["id"] == obs_id:

@@ -2,9 +2,31 @@ import type { MapFeatures, Objective, Obstacle, RouteOption } from "./types";
 
 const API_BASE = "/api";
 
+export interface PlaceOption {
+  id: string;
+  name: string;
+  node_id: string;
+  lat: number;
+  lon: number;
+  kind: "landmark" | "street" | "pin";
+}
+
 export async function fetchMapFeatures(): Promise<MapFeatures> {
   const res = await fetch(`${API_BASE}/map/features`);
   if (!res.ok) throw new Error("Falha ao carregar dados do mapa");
+  return res.json();
+}
+
+export async function searchPlaces(q = ""): Promise<PlaceOption[]> {
+  const res = await fetch(`${API_BASE}/map/places?q=${encodeURIComponent(q)}`);
+  if (!res.ok) return [];
+  const data = await res.json();
+  return data.places ?? [];
+}
+
+export async function fetchNearestPlace(lat: number, lon: number): Promise<PlaceOption> {
+  const res = await fetch(`${API_BASE}/map/nearest?lat=${lat}&lon=${lon}`);
+  if (!res.ok) throw new Error("Falha ao localizar rua mais próxima");
   return res.json();
 }
 

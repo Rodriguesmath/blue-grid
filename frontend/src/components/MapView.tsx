@@ -11,9 +11,11 @@ interface MapViewProps {
   routes: Record<Objective, RouteOption> | null;
   selectedObjective: Objective;
   chairPosition: [number, number] | null;
-  reportMode: boolean;
+  originCoords: [number, number] | null;
+  destinationCoords: [number, number] | null;
+  pickMode: "none" | "origin" | "destination" | "report";
   activeSources: Record<DataSource, boolean>;
-  onMapClickForReport: (lat: number, lon: number) => void;
+  onMapClick: (lat: number, lon: number) => void;
   onVerifyObstacle: (obsId: string, action: "confirm" | "resolve") => void;
 }
 
@@ -101,9 +103,11 @@ export function MapView({
   routes,
   selectedObjective,
   chairPosition,
-  reportMode,
+  originCoords,
+  destinationCoords,
+  pickMode,
   activeSources,
-  onMapClickForReport,
+  onMapClick,
   onVerifyObstacle,
 }: MapViewProps) {
   const [isometric, setIsometric] = useState(false);
@@ -115,14 +119,15 @@ export function MapView({
     sidewalks: L.LayerGroup;
     routes: L.LayerGroup;
     landmarks: L.LayerGroup;
+    endpoints: L.LayerGroup;
     obstacles: L.LayerGroup;
     chair: L.LayerGroup;
   } | null>(null);
 
-  const reportModeRef = useRef(reportMode);
-  reportModeRef.current = reportMode;
-  const onMapClickRef = useRef(onMapClickForReport);
-  onMapClickRef.current = onMapClickForReport;
+  const pickModeRef = useRef(pickMode);
+  pickModeRef.current = pickMode;
+  const onMapClickRef = useRef(onMapClick);
+  onMapClickRef.current = onMapClick;
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -145,12 +150,13 @@ export function MapView({
       sidewalks: L.layerGroup().addTo(map),
       routes: L.layerGroup().addTo(map),
       landmarks: L.layerGroup().addTo(map),
+      endpoints: L.layerGroup().addTo(map),
       obstacles: L.layerGroup().addTo(map),
       chair: L.layerGroup().addTo(map),
     };
 
     map.on("click", (e: L.LeafletMouseEvent) => {
-      if (reportModeRef.current) {
+      if (pickModeRef.current !== "none") {
         onMapClickRef.current(e.latlng.lat, e.latlng.lng);
       }
     });
@@ -305,6 +311,33 @@ export function MapView({
     });
   }, [landmarks]);
 
+  // Pinos A (Origem) e B (Destino) escolhidos pelo usuário
+  useEffect(() => {
+    const group = layersRef.current?.endpoints;
+    if (!group) return;
+    group.clearLayers();
+
+    if (originCoords) {
+      const iconA = L.divIcon({
+        className: "",
+        html: `<div style="width:26px;height:26px;border-radius:999px;background:#0B6E8E;border:3px solid #FFFFFF;color:#FFFFFF;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(12,51,68,0.35);">A</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      });
+      L.marker(originCoords, { icon: iconA, zIndexOffset: 900 }).addTo(group);
+    }
+
+    if (destinationCoords) {
+      const iconB = L.divIcon({
+        className: "",
+        html: `<div style="width:26px;height:26px;border-radius:999px;background:#EA4C23;border:3px solid #FFFFFF;color:#FFFFFF;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(234,76,35,0.4);">B</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      });
+      L.marker(destinationCoords, { icon: iconB, zIndexOffset: 900 }).addTo(group);
+    }
+  }, [originCoords, destinationCoords]);
+
   // Obstáculos com ícones específicos por tipo
   useEffect(() => {
     const group = layersRef.current?.obstacles;
@@ -386,7 +419,7 @@ export function MapView({
     <div
       className={`relative h-full w-full overflow-hidden ${
         isometric ? "isometric-map" : "flat-map"
-      } ${reportMode ? "cursor-crosshair" : ""}`}
+      } ${pickMode !== "none" ? "cursor-crosshair" : ""}`}
     >
       <div ref={containerRef} className="h-full w-full" />
 
@@ -465,9 +498,21 @@ export function MapView({
         </div>
       </div>
 
-      {reportMode && (
-        <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-[1000] rounded-full bg-[#7C3AED] px-4 py-2 text-xs font-bold text-white shadow-lg ring-2 ring-purple-200">
-          Toque no mapa para marcar o obstáculo
+      {pickMode !== "none" && (
+        <div
+          className={`pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-[1000] rounded-full px-4 py-2 text-xs font-bold text-white shadow-lg ${
+            pickMode === "report"
+              ? "bg-[#7C3AED] ring-2 ring-purple-200"
+              : pickMode === "origin"
+                ? "bg-[#0B6E8E] ring-2 ring-sky-200"
+                : "bg-[#EA4C23] ring-2 ring-orange-200"
+          }`}
+        >
+          {pickMode === "report"
+            ? "Toque no mapa para marcar o obstáculo"
+            : pickMode === "origin"
+              ? "Toque em qualquer rua no mapa para definir a origem (A)"
+              : "Toque em qualquer rua no mapa para definir o destino (B)"}
         </div>
       )}
     </div>

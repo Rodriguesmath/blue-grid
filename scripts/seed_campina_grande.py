@@ -286,15 +286,24 @@ def build_graph_from_osm(osm_data: dict) -> dict:
 
 def seed_obstacles(graph: dict) -> list[dict]:
     """
-    Obstáculos posicionados exatamente sobre nós/arestas reais do grafo,
-    garantindo coerência total entre coordenada, nome da rua e inclinação DEM.
+    Obstáculos posicionados exatamente sobre arestas reais do grafo:
+    - Obras reais de referência no Centro de Campina Grande (STTP / CAGEPA / Requalificação Parque do Povo);
+    - Obstáculos distribuídos em ruas variadas do Centro para simular o dia a dia urbano.
     """
+    import random
+
     nodes = graph["nodes"]
     edges = graph["edges"]
 
-    def find_edge(street_substr: str | None = None, min_slope: float = 0.0, target_lat: float | None = None, target_lon: float | None = None) -> dict:
+    def find_edge(
+        street_substr: str | None = None,
+        min_slope: float = 0.0,
+        target_lat: float | None = None,
+        target_lon: float | None = None,
+    ) -> dict:
         candidates = [
-            e for e in edges
+            e
+            for e in edges
             if (street_substr is None or street_substr.lower() in e["street"].lower())
             and e["slope_pct"] >= min_slope
         ]
@@ -307,24 +316,115 @@ def seed_obstacles(graph: dict) -> list[dict]:
             )
         return max(candidates, key=lambda e: e["slope_pct"])
 
-    e1 = find_edge("Praça da Bandeira", target_lat=-7.2192, target_lon=-35.8850)
-    e2 = find_edge("Floriano Peixoto", target_lat=-7.2203, target_lon=-35.8856)
-    e3 = find_edge("Sebastião Donato", target_lat=-7.2225, target_lon=-35.8872)
-    e4 = find_edge(min_slope=8.5, target_lat=-7.2203, target_lon=-35.8857)
-    e5 = find_edge("Maciel Pinheiro", target_lat=-7.2183, target_lon=-35.8833)
+    # 1. Obras e intervenções reais mapeadas no Centro de Campina Grande
+    e_parque = find_edge("Sebastião Donato", target_lat=-7.2226, target_lon=-35.8875)
+    e_cagepa = find_edge("Coronel Salvino", target_lat=-7.2231, target_lon=-35.8810)
+    e_sttp = find_edge("Floriano Peixoto", target_lat=-7.2202, target_lon=-35.8854)
+    e_rampa = find_edge(min_slope=8.5, target_lat=-7.2203, target_lon=-35.8858)
+    e_maciel = find_edge("Maciel Pinheiro", target_lat=-7.2183, target_lon=-35.8833)
+    e_praca = find_edge("Praça da Bandeira", target_lat=-7.2192, target_lon=-35.8850)
 
     specs = [
-        ("obs-1", "Calçada sem rebaixamento", "sem_rampa", "alta", "cv_streetview", 4, e1,
-         lambda e: f"Detectado via Visão Computacional (Street View) na {e['street']}."),
-        ("obs-2", "Obra bloqueando calçada", "bloqueio", "bloqueio", "crowdsourcing", 7, e2,
-         lambda e: f"Reportado por usuário (Modo Pokémon GO) na {e['street']}."),
-        ("obs-3", "Piso irregular / paralelepípedo solto", "piso_irregular", "media", "robot", 3, e3,
-         lambda e: f"Mapeado pelo robô de acessibilidade (sensor IMU) na {e['street']}."),
-        ("obs-4", None, "rampa_ingreme", "media", "curated", 5, e4,
-         lambda e: f"Inclinação real de {e['slope_pct']}% medida via SRTM 30m na {e['street']}. Cadeira ativa Modo Rampa."),
-        ("obs-5", "Poste estreitando passagem (< 90cm)", "calcada_estreita", "alta", "cv_streetview", 2, e5,
-         lambda e: f"Detectado por Visão Computacional na {e['street']}."),
+        (
+            "obs-1",
+            "Obra CAGEPA: manutenção de rede",
+            "bloqueio",
+            "bloqueio",
+            "curated",
+            9,
+            e_cagepa,
+            lambda e: f"Interdição parcial de calçada por manutenção CAGEPA na {e['street']} (entorno do Açude Velho).",
+        ),
+        (
+            "obs-2",
+            "Obra Requalificação Parque do Povo / Evaldo Cruz",
+            "bloqueio",
+            "bloqueio",
+            "curated",
+            12,
+            e_parque,
+            lambda e: f"Tapume de obra de requalificação viária (PMCG/STTP) ocupando trecho da {e['street']}.",
+        ),
+        (
+            "obs-3",
+            "Intervenção STTP / sinalização na via",
+            "sem_rampa",
+            "alta",
+            "crowdsourcing",
+            6,
+            e_sttp,
+            lambda e: f"Rebaixamento temporariamente bloqueado durante manutenção STTP na {e['street']}.",
+        ),
+        (
+            "obs-4",
+            None,
+            "rampa_ingreme",
+            "media",
+            "curated",
+            5,
+            e_rampa,
+            lambda e: f"Inclinação real de {e['slope_pct']}% medida via SRTM 30m na {e['street']}.",
+        ),
+        (
+            "obs-5",
+            "Poste estreitando passagem (< 90cm)",
+            "calcada_estreita",
+            "alta",
+            "cv_streetview",
+            4,
+            e_maciel,
+            lambda e: f"Detectado via Street View na {e['street']}.",
+        ),
+        (
+            "obs-6",
+            "Calçada sem rebaixamento na esquina",
+            "sem_rampa",
+            "alta",
+            "cv_streetview",
+            5,
+            e_praca,
+            lambda e: f"Ausência de rampa de acesso na {e['street']}.",
+        ),
     ]
+
+    # 2. Obstáculos adicionais em ruas aleatórias reais do Centro
+    rng = random.Random(2026)
+    used_streets = {s[6]["street"] for s in specs}
+    extra_templates = [
+        ("Piso irregular / paralelepípedo solto", "piso_irregular", "media", "robot"),
+        ("Calçada bloqueada por entulho", "bloqueio", "alta", "crowdsourcing"),
+        ("Degrau elevado sem rampa", "sem_rampa", "alta", "cv_streetview"),
+        ("Banca / mobiliário estreitando calçada", "calcada_estreita", "media", "crowdsourcing"),
+        ("Tampa de bueiro desnivelada (CAGEPA)", "piso_irregular", "alta", "robot"),
+        ("Obra de recapeamento / desvio STTP", "bloqueio", "media", "curated"),
+    ]
+    available_edges = [e for e in edges if e["street"] not in used_streets and e["distance_m"] >= 15.0]
+    rng.shuffle(available_edges)
+
+    idx_obs = len(specs)
+    for tmpl in extra_templates:
+        chosen = None
+        for cand in available_edges:
+            if cand["street"] not in used_streets:
+                chosen = cand
+                used_streets.add(cand["street"])
+                break
+        if not chosen:
+            break
+        idx_obs += 1
+        title, otype, sev, src = tmpl
+        specs.append(
+            (
+                f"obs-{idx_obs}",
+                title,
+                otype,
+                sev,
+                src,
+                rng.randint(2, 8),
+                chosen,
+                lambda e, t=title: f"{t} registrado na {e['street']}.",
+            )
+        )
 
     samples = []
     for oid, title, otype, sev, src, vcount, edge, desc_fn in specs:

@@ -1,14 +1,30 @@
-import { ShieldCheck, TrendingDown, Zap, AlertTriangle, Navigation, Volume2, VolumeX, Pause, RotateCcw } from "lucide-react";
-import type { Landmark, Objective, RouteAccessibility, RouteOption } from "../types";
+import { useEffect, useState } from "react";
+import {
+  ShieldCheck,
+  TrendingDown,
+  Zap,
+  AlertTriangle,
+  Navigation,
+  Volume2,
+  VolumeX,
+  Pause,
+  RotateCcw,
+  Crosshair,
+  Search,
+} from "lucide-react";
+import type { Objective, RouteAccessibility, RouteOption } from "../types";
+import type { PlaceOption } from "../api";
+import { searchPlaces } from "../api";
 import { buildManeuvers } from "../utils/navigation";
 import { getSlopeBand, ROUTE_OBJECTIVES } from "../design-kit/tokens";
 
 interface RoutePlannerProps {
-  landmarks: Landmark[];
-  originId: string;
-  destinationId: string;
-  onChangeOrigin: (id: string) => void;
-  onChangeDestination: (id: string) => void;
+  originPlace: PlaceOption | null;
+  destinationPlace: PlaceOption | null;
+  pickMode: "none" | "origin" | "destination" | "report";
+  onSelectOriginPlace: (place: PlaceOption) => void;
+  onSelectDestinationPlace: (place: PlaceOption) => void;
+  onRequestPickMode: (mode: "origin" | "destination") => void;
   selectedObjective: Objective;
   onSelectObjective: (obj: Objective) => void;
   routes: Record<Objective, RouteOption> | null;
@@ -112,12 +128,106 @@ const OBJECTIVE_ICON: Record<Objective, typeof TrendingDown> = {
   mais_rapida: Zap,
 };
 
+function PlaceSearchInput({
+  label,
+  value,
+  picking,
+  onSelect,
+  onPickOnMap,
+}: {
+  label: string;
+  value: PlaceOption | null;
+  picking: boolean;
+  onSelect: (p: PlaceOption) => void;
+  onPickOnMap: () => void;
+}) {
+  const [query, setQuery] = useState(value?.name ?? "");
+  const [open, setOpen] = useState(false);
+  const [results, setResults] = useState<PlaceOption[]>([]);
+
+  useEffect(() => {
+    setQuery(value?.name ?? "");
+  }, [value?.node_id, value?.name]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    searchPlaces(query === value?.name ? "" : query).then((list) => {
+      if (active) setResults(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [query, open, value?.name]);
+
+  return (
+    <div className="relative">
+      <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-[#526777]">
+        {label}
+      </label>
+      <div className="flex items-center gap-1.5">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#526777]" />
+          <input
+            type="text"
+            value={query}
+            placeholder="Digite qualquer rua ou local..."
+            onFocus={() => setOpen(true)}
+            onBlur={() => setTimeout(() => setOpen(false), 160)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setOpen(true);
+            }}
+            className="w-full rounded-[12px] border border-[#DCE7EF] bg-white py-2 pr-3 pl-8 text-sm font-medium text-[#0F1F2B] focus:border-[#0B6E8E] focus:outline-none"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={onPickOnMap}
+          title={`Escolher ${label.toLowerCase()} no mapa`}
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] border transition ${
+            picking
+              ? "border-[#0B6E8E] bg-[#0B6E8E] text-white shadow-sm"
+              : "border-[#DCE7EF] bg-white text-[#526777] hover:border-[#0B6E8E] hover:text-[#0B6E8E]"
+          }`}
+        >
+          <Crosshair className="h-4 w-4" />
+        </button>
+      </div>
+
+      {open && results.length > 0 && (
+        <div className="absolute right-0 left-0 z-[1400] mt-1 max-h-48 overflow-y-auto rounded-[14px] border border-[#DCE7EF] bg-white p-1 shadow-[0_12px_28px_-6px_rgba(12,51,68,0.22)]">
+          {results.map((item) => (
+            <button
+              key={`${item.kind}-${item.node_id}`}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onSelect(item);
+                setQuery(item.name);
+                setOpen(false);
+              }}
+              className="flex w-full items-center justify-between gap-2 rounded-[10px] px-2.5 py-2 text-left text-xs font-medium text-[#0F1F2B] hover:bg-[#EEF8FC]"
+            >
+              <span className="truncate">{item.name}</span>
+              <span className="shrink-0 rounded-full bg-[#F0F5F8] px-2 py-0.5 text-[10px] font-semibold text-[#526777]">
+                {item.kind === "landmark" ? "Marco" : "Rua"}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function RoutePlanner({
-  landmarks,
-  originId,
-  destinationId,
-  onChangeOrigin,
-  onChangeDestination,
+  originPlace,
+  destinationPlace,
+  pickMode,
+  onSelectOriginPlace,
+  onSelectDestinationPlace,
+  onRequestPickMode,
   selectedObjective,
   onSelectObjective,
   routes,
@@ -137,41 +247,22 @@ export function RoutePlanner({
 
   return (
     <div className="space-y-3.5">
-      {/* Origem & Destino (Card Limpo Design Kit) */}
+      {/* Origem & Destino livres (Busca por rua + Escolher no mapa) */}
       <div className="space-y-2 rounded-[20px] border border-[#DCE7EF] bg-[#F0F5F8] p-3">
-        <div>
-          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-[#526777]">
-            Origem
-          </label>
-          <select
-            value={originId}
-            onChange={(e) => onChangeOrigin(e.target.value)}
-            className="w-full rounded-[12px] border border-[#DCE7EF] bg-white px-3 py-2 text-sm font-medium text-[#0F1F2B] focus:border-[#0B6E8E] focus:outline-none"
-          >
-            {landmarks.map((lm) => (
-              <option key={lm.node_id} value={lm.node_id}>
-                {lm.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-[#526777]">
-            Destino
-          </label>
-          <select
-            value={destinationId}
-            onChange={(e) => onChangeDestination(e.target.value)}
-            className="w-full rounded-[12px] border border-[#DCE7EF] bg-white px-3 py-2 text-sm font-medium text-[#0F1F2B] focus:border-[#0B6E8E] focus:outline-none"
-          >
-            {landmarks.map((lm) => (
-              <option key={lm.node_id} value={lm.node_id}>
-                {lm.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <PlaceSearchInput
+          label="Origem"
+          value={originPlace}
+          picking={pickMode === "origin"}
+          onSelect={onSelectOriginPlace}
+          onPickOnMap={() => onRequestPickMode("origin")}
+        />
+        <PlaceSearchInput
+          label="Destino"
+          value={destinationPlace}
+          picking={pickMode === "destination"}
+          onSelect={onSelectDestinationPlace}
+          onPickOnMap={() => onRequestPickMode("destination")}
+        />
       </div>
 
       {/* Opções de Rota (Estilo Design Kit "To Vieste") */}

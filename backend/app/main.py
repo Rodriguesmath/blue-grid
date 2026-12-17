@@ -90,6 +90,18 @@ def get_map_features():
     }
 
 
+@app.get("/map/places")
+def search_places(q: str = Query(default="", max_length=80)):
+    """Busca livre em marcos e ruas reais do Centro de Campina Grande."""
+    return {"places": router_engine.list_places(q)}
+
+
+@app.get("/map/nearest")
+def get_nearest_place(lat: float = Query(...), lon: float = Query(...)):
+    """Converte qualquer clique no mapa no nó de rua real mais próximo."""
+    return router_engine.nearest_place(lat, lon)
+
+
 @app.post("/routes/calculate")
 def calculate_routes(req: RouteRequest):
     """Calcula as 3 modalidades de rota acessível para comparação imediata."""

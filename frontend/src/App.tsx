@@ -16,7 +16,8 @@ import {
 import { ManeuverHudCard } from "./design-kit/components/ManeuverHudCard";
 import { ECOSYSTEM_SOURCES } from "./design-kit/tokens";
 import { buildSimPoints } from "./utils/navigation";
-import { calculateRoutes, fetchMapFeatures, reportObstacle, verifyObstacle } from "./api";
+import { calculateRoutes, fetchMapFeatures, fetchNearestPlace, reportObstacle, verifyObstacle } from "./api";
+import type { PlaceOption } from "./api";
 import { CrowdsourcingModal } from "./components/CrowdsourcingModal";
 import { MapView } from "./components/MapView";
 import { RoutePlanner } from "./components/RoutePlanner";
@@ -40,8 +41,8 @@ function nowTime(): string {
 
 export function App() {
   const [features, setFeatures] = useState<MapFeatures | null>(null);
-  const [originId, setOriginId] = useState("");
-  const [destinationId, setDestinationId] = useState("");
+  const [originPlace, setOriginPlace] = useState<PlaceOption | null>(null);
+  const [destinationPlace, setDestinationPlace] = useState<PlaceOption | null>(null);
   const [selectedObjective, setSelectedObjective] = useState<Objective>("menor_inclinacao");
   const [routes, setRoutes] = useState<Record<Objective, RouteOption> | null>(null);
   const [loadingRoute, setLoadingRoute] = useState(false);
@@ -49,11 +50,15 @@ export function App() {
   // Bottom sheet mobile (recolhível com 1 toque)
   const [sheetExpanded, setSheetExpanded] = useState(false);
 
-  // Gamificação ("Pokémon GO")
+  // Modo de seleção no mapa (origem, destino ou reportar obstáculo)
   const [xp, setXp] = useState(120);
-  const [reportMode, setReportMode] = useState(false);
+  const [pickMode, setPickMode] = useState<"none" | "origin" | "destination" | "report">("none");
   const [pendingReportCoords, setPendingReportCoords] = useState<{ lat: number; lon: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  const originId = originPlace?.node_id ?? "";
+  const destinationId = destinationPlace?.node_id ?? "";
+  const reportMode = pickMode === "report";
 
   // Camadas do Ecossistema
   const [activeSources, setActiveSources] = useState<Record<DataSource, boolean>>({
@@ -88,14 +93,14 @@ export function App() {
   const loadFeatures = useCallback(async () => {
     const data = await fetchMapFeatures();
     setFeatures(data);
-    if (!originId && data.landmarks.length >= 2) {
-      const byId = Object.fromEntries(data.landmarks.map((lm) => [lm.id, lm.node_id]));
-      // Par em que as três rotas divergem de verdade (subida até Maciel Pinheiro):
-      // a mais rápida fica mais tempo na pista; a mais segura desvia e custa mais esforço.
-      setOriginId(byId.acude_velho ?? data.landmarks[0].node_id);
-      setDestinationId(byId.maciel_pinheiro ?? data.landmarks[data.landmarks.length - 1].node_id);
+    if (!originPlace && data.landmarks.length >= 2) {
+      const byId = Object.fromEntries(data.landmarks.map((lm) => [lm.id, lm]));
+      const startLm = byId.acude_velho ?? data.landmarks[0];
+      const endLm = byId.maciel_pinheiro ?? data.landmarks[data.landmarks.length - 1];
+      setOriginPlace({ ...startLm, kind: "landmark" });
+      setDestinationPlace({ ...endLm, kind: "landmark" });
     }
-  }, [originId]);
+  }, [originPlace]);
 
   useEffect(() => {
     loadFeatures().catch(() => showToast("Erro ao conectar na API do Blue Grid."));
@@ -270,10 +275,33 @@ export function App() {
   }) => {
     const res = await reportObstacle(payload);
     setXp((x) => x + res.xp_awarded);
-    setReportMode(false);
+    setPickMode("none");
     showToast(`+${res.xp_awarded} XP! ${res.message}`);
     await loadFeatures();
     await refreshRoutes();
+  };
+
+  const handleMapClick = async (lat: number, lon: number) => {
+    if (pickMode === "report") {
+      setPendingReportCoords({ lat, lon });
+      return;
+    }
+    if (pickMode === "origin" || pickMode === "destination") {
+      try {
+        const place = await fetchNearestPlace(lat, lon);
+        if (pickMode === "origin") {
+          setOriginPlace(place);
+          showToast(`Origem definida: ${place.name}`);
+        } else {
+          setDestinationPlace(place);
+          showToast(`Destino definido: ${place.name}`);
+        }
+      } catch {
+        showToast("Não foi possível localizar a rua clicada.");
+      } finally {
+        setPickMode("none");
+      }
+    }
   };
 
   const handleVerifyObstacle = async (obsId: string, action: "confirm" | "resolve") => {
@@ -292,8 +320,7 @@ export function App() {
   const progressPct = simPoints.length > 1 ? (simStep / (simPoints.length - 1)) * 100 : 0;
   const isNavActive = (isSimulating || simStep > 0) && Boolean(simPoints[simStep]) && Boolean(activeRoute);
   const currentStep = simPoints[simStep];
-  const destinationName =
-    features?.landmarks.find((l) => l.node_id === destinationId)?.name ?? "Campina Grande";
+  const destinationName = destinationPlace?.name ?? "Campina Grande";
 
   const handleToggleNav = () => {
     const starting = !isSimulating;
@@ -325,9 +352,11 @@ export function App() {
             routes={routes}
             selectedObjective={selectedObjective}
             chairPosition={chairPosition}
-            reportMode={reportMode}
+            originCoords={originPlace ? [originPlace.lat, originPlace.lon] : null}
+            destinationCoords={destinationPlace ? [destinationPlace.lat, destinationPlace.lon] : null}
+            pickMode={pickMode}
             activeSources={activeSources}
-            onMapClickForReport={(lat, lon) => setPendingReportCoords({ lat, lon })}
+            onMapClick={handleMapClick}
             onVerifyObstacle={handleVerifyObstacle}
           />
         ) : (
@@ -395,8 +424,8 @@ export function App() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setReportMode((v) => !v)}
-                  aria-label="Reportar obstáculo (+25 XP)"
+                  onClick={() => setPickMode((m) => (m === "report" ? "none" : "report"))}
+                  aria-label="Reportar obstáculo"
                   className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
                     reportMode
                       ? "bg-[#7C3AED] text-white ring-2 ring-[#DDD6FE]"
@@ -497,11 +526,12 @@ export function App() {
         {/* Planejador de Rotas & Navegação */}
         {features && (
           <RoutePlanner
-            landmarks={features.landmarks}
-            originId={originId}
-            destinationId={destinationId}
-            onChangeOrigin={setOriginId}
-            onChangeDestination={setDestinationId}
+            originPlace={originPlace}
+            destinationPlace={destinationPlace}
+            pickMode={pickMode}
+            onSelectOriginPlace={setOriginPlace}
+            onSelectDestinationPlace={setDestinationPlace}
+            onRequestPickMode={(mode) => setPickMode((curr) => (curr === mode ? "none" : mode))}
             selectedObjective={selectedObjective}
             onSelectObjective={setSelectedObjective}
             routes={routes}
@@ -518,9 +548,9 @@ export function App() {
           />
         )}
 
-        {/* Ação Pokémon GO */}
+        {/* Ação Reportar */}
         <button
-          onClick={() => setReportMode((v) => !v)}
+          onClick={() => setPickMode((m) => (m === "report" ? "none" : "report"))}
           className={`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border px-4 text-xs font-bold transition ${
             reportMode
               ? "border-[#7C3AED] bg-[#7C3AED] text-white shadow-md"
@@ -694,11 +724,15 @@ export function App() {
           <div className="bg-anim-slide-up mt-3.5 max-h-[68dvh] space-y-3.5 overflow-y-auto pr-0.5 pb-2">
             {features && (
               <RoutePlanner
-                landmarks={features.landmarks}
-                originId={originId}
-                destinationId={destinationId}
-                onChangeOrigin={setOriginId}
-                onChangeDestination={setDestinationId}
+                originPlace={originPlace}
+                destinationPlace={destinationPlace}
+                pickMode={pickMode}
+                onSelectOriginPlace={setOriginPlace}
+                onSelectDestinationPlace={setDestinationPlace}
+                onRequestPickMode={(mode) => {
+                  setPickMode((curr) => (curr === mode ? "none" : mode));
+                  setSheetExpanded(false);
+                }}
                 selectedObjective={selectedObjective}
                 onSelectObjective={setSelectedObjective}
                 routes={routes}
@@ -718,7 +752,7 @@ export function App() {
             <button
               type="button"
               onClick={() => {
-                setReportMode((v) => !v);
+                setPickMode((m) => (m === "report" ? "none" : "report"));
                 setSheetExpanded(false);
               }}
               className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-[#DDD6FE] bg-[#F5F3FF] px-4 text-xs font-extrabold text-[#7C3AED]"
