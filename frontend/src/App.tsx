@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertOctagon, Layers, Navigation, PlusCircle, Sparkles, Trophy } from "lucide-react";
+import { AlertOctagon, ArrowUpRight, Layers, Navigation, PlusCircle, Sparkles, Trophy, X } from "lucide-react";
 import { calculateRoutes, fetchMapFeatures, reportObstacle, verifyObstacle } from "./api";
 import { CrowdsourcingModal } from "./components/CrowdsourcingModal";
 import { MapView } from "./components/MapView";
@@ -97,16 +97,17 @@ export function App() {
 
   const activeRoute = routes?.[selectedObjective] || null;
 
-  // Interpola pontos suaves ao longo da rota para animação fluida
+  // Interpola pontos suaves ao longo da rota para navegação fluida
   const simPoints = useMemo(() => {
     if (!activeRoute || activeRoute.coordinates.length < 2) return [];
-    const pts: { lat: number; lon: number; slopePct: number }[] = [];
+    const pts: { lat: number; lon: number; slopePct: number; street: string }[] = [];
     const coords = activeRoute.coordinates;
     const segs = activeRoute.segments;
     for (let i = 0; i < coords.length - 1; i++) {
       const [lat1, lon1] = coords[i];
       const [lat2, lon2] = coords[i + 1];
       const slopePct = segs[i]?.slope_pct ?? 0;
+      const street = segs[i]?.street ?? "Via acessível";
       const steps = 12;
       for (let s = 0; s < steps; s++) {
         const t = s / steps;
@@ -114,11 +115,13 @@ export function App() {
           lat: lat1 + (lat2 - lat1) * t,
           lon: lon1 + (lon2 - lon1) * t,
           slopePct,
+          street,
         });
       }
     }
     const last = coords[coords.length - 1];
-    pts.push({ lat: last[0], lon: last[1], slopePct: 0 });
+    const lastStreet = segs[segs.length - 1]?.street ?? "Destino";
+    pts.push({ lat: last[0], lon: last[1], slopePct: 0, street: lastStreet });
     return pts;
   }, [activeRoute]);
 
@@ -301,7 +304,7 @@ export function App() {
           </div>
         </div>
 
-        {/* Planejador de Rotas */}
+        {/* Planejador de Rotas & Navegação (Estilo Google Maps) */}
         {features && (
           <RoutePlanner
             landmarks={features.landmarks}
@@ -313,13 +316,21 @@ export function App() {
             onSelectObjective={setSelectedObjective}
             routes={routes}
             loading={loadingRoute}
+            isNavigating={isSimulating}
+            progressPct={progressPct}
+            simSpeed={simSpeed}
+            voiceEnabled={voiceEnabled}
+            onToggleNav={() => setIsSimulating((s) => !s)}
+            onResetNav={resetSim}
+            onToggleSpeed={() => setSimSpeed((s) => (s === 1 ? 2 : 1))}
+            onToggleVoice={() => setVoiceEnabled((v) => !v)}
           />
         )}
 
         {/* Ação Pokémon GO */}
         <button
           onClick={() => setReportMode((v) => !v)}
-          className={`flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition ${
+          className={`flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-bold transition ${
             reportMode
               ? "border-purple-400 bg-purple-600 text-white shadow-lg shadow-purple-500/30"
               : "border-purple-500/40 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20"
@@ -329,19 +340,8 @@ export function App() {
           {reportMode ? "Clique no mapa para marcar obstáculo" : "Reportar Obstáculo (Pokémon GO +25 XP)"}
         </button>
 
-        {/* HUD Cadeira Inteligente */}
-        <SmartChairHUD
-          telemetry={telemetry}
-          isSimulating={isSimulating}
-          simSpeed={simSpeed}
-          voiceEnabled={voiceEnabled}
-          hasRoute={Boolean(activeRoute)}
-          progressPct={progressPct}
-          onToggleSim={() => setIsSimulating((s) => !s)}
-          onResetSim={resetSim}
-          onToggleSpeed={() => setSimSpeed((s) => (s === 1 ? 2 : 1))}
-          onToggleVoice={() => setVoiceEnabled((v) => !v)}
-        />
+        {/* Telemetria da Cadeira (Secundário / Recolhível) */}
+        <SmartChairHUD telemetry={telemetry} />
 
         {/* Camadas do Ecossistema */}
         <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
@@ -396,6 +396,33 @@ export function App() {
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-slate-400">
             Carregando mapa acessível de Campina Grande...
+          </div>
+        )}
+
+        {/* Banner de Navegação Turn-by-Turn (Estilo Google Maps) */}
+        {(isSimulating || simStep > 0) && simPoints[simStep] && activeRoute && (
+          <div className="absolute top-4 left-1/2 z-[1500] flex w-[92%] max-w-xl -translate-x-1/2 items-center justify-between gap-3 rounded-2xl border border-emerald-400/50 bg-emerald-950/95 px-4 py-3 text-white shadow-2xl backdrop-blur-md">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-slate-950">
+                <ArrowUpRight className="h-6 w-6" />
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold">
+                  Siga pela {simPoints[simStep].street}
+                </div>
+                <div className="text-xs text-emerald-200">
+                  Inclinação: {simPoints[simStep].slopePct.toFixed(1)}% • Restante:{" "}
+                  {Math.max(0, Math.round(activeRoute.distance_m * (1 - progressPct / 100)))} m
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={resetSim}
+              title="Encerrar navegação"
+              className="rounded-lg bg-emerald-900/80 p-1.5 text-emerald-200 hover:bg-emerald-800"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
         )}
 
