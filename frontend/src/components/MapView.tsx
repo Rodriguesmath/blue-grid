@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import L from "leaflet";
 import { Box, Footprints } from "lucide-react";
-import type { DataSource, Landmark, MapEdge, Objective, Obstacle, RouteOption } from "../types";
+import type { DataSource, Landmark, MapEdge, Objective, Obstacle, RouteOption, SidewalkFeature } from "../types";
 
 export interface MapViewHandle {
   updateUserPose: (lat: number, lon: number, headingDeg: number) => void;
@@ -12,6 +12,7 @@ export interface MapViewHandle {
 interface MapViewProps {
   center: { lat: number; lon: number };
   edges: MapEdge[];
+  sidewalks: SidewalkFeature[];
   landmarks: Landmark[];
   obstacles: Obstacle[];
   routes: Record<Objective, RouteOption> | null;
@@ -60,51 +61,21 @@ const OBSTACLE_ICONS: Record<string, { bg: string; label: string; svg: string }>
   },
 };
 
-function offsetSegment(
-  coords: [[number, number], [number, number]],
-  offsetDeg: number
-): [[number, number], [number, number]] {
-  const [[lat1, lon1], [lat2, lon2]] = coords;
-  const dLat = lat2 - lat1;
-  const dLon = lon2 - lon1;
-  const len = Math.hypot(dLat, dLon) || 1;
-  // Vetor normal perpendicular
-  const nLat = (-dLon / len) * offsetDeg;
-  const nLon = (dLat / len) * offsetDeg;
-  return [
-    [lat1 + nLat, lon1 + nLon],
-    [lat2 + nLat, lon2 + nLon],
-  ];
-}
-
-function sidewalkStyle(
-  edge: MapEdge,
-  sideStatus: "yes" | "no" | "nao_mapeado"
-): { color: string; dashArray?: string; opacity: number; label: string } {
-  if (sideStatus === "no") {
-    return { color: "#ef4444", dashArray: "3 5", opacity: 0.75, label: "Sem calçada (OSM)" };
-  }
-  if (edge.surface_quality <= 2) {
-    return { color: "#f59e0b", dashArray: "6 3", opacity: 0.8, label: `Piso ${edge.surface}` };
-  }
-  if (!edge.has_ramp) {
-    return {
-      color: "#f97316",
-      dashArray: "4 4",
-      opacity: sideStatus === "yes" ? 0.8 : 0.45,
-      label: "Sem rampa confirmada",
-    };
-  }
-  return {
-    color: "#22d3ee",
-    opacity: sideStatus === "yes" ? 0.88 : 0.4,
-    label: sideStatus === "yes" ? "Calçada mapeada (OSM)" : "Calçada estimada",
-  };
-}
+const SIDEWALK_STYLES: Record<
+  SidewalkFeature["kind"],
+  { color: string; weight: number; dashArray?: string; label: string }
+> = {
+  pedestrian: { color: "#0284C7", weight: 4.5, label: "Calçadão de pedestres (OSM)" },
+  sidewalk: { color: "#0EA5E9", weight: 3.5, label: "Calçada / Passeio (OSM)" },
+  crossing: { color: "#16A34A", weight: 3.5, dashArray: "5 5", label: "Travessia de pedestres (OSM)" },
+  steps: { color: "#DC2626", weight: 4.5, label: "Escadaria — inacessível (OSM)" },
+  no_sidewalk: { color: "#EA4C23", weight: 2.5, dashArray: "4 6", label: "Sem calçada (OSM)" },
+};
 export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
   {
     center,
     edges,
+    sidewalks,
     landmarks,
     obstacles,
     routes,
@@ -276,45 +247,35 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
     };
   }, [center.lat, center.lon]);
 
-  // Camada de Mapeamento de Calçadas (dados reais do OSM onde mapeados + estimativa)
+  // Camada de Calçadas, Calçadões, Travessias e Escadarias REAIS do OpenStreetMap
   useEffect(() => {
     const group = layersRef.current?.sidewalks;
     if (!group) return;
     group.clearLayers();
     if (!showSidewalks) return;
 
-    const offsetDeg = 0.000038; // ~4m do eixo da via
-    edges.forEach((edge) => {
-      const enabled = activeSources[edge.source];
-      if (!enabled) return;
+    sidewalks.forEach((sw) => {
+      if (sw.coords.length < 2) return;
+      const st = SIDEWALK_STYLES[sw.kind] || SIDEWALK_STYLES.sidewalk;
+      const tactileTxt =
+        sw.tactile_paving === "yes"
+          ? " • Piso tátil: Sim"
+          : sw.tactile_paving === "no"
+            ? " • Piso tátil: Não"
+            : "";
+      const surfTxt = sw.surface && sw.surface !== "Não informado" ? ` • Piso: ${sw.surface}` : "";
+      const tooltip = `${sw.name} • ${st.label}${surfTxt}${tactileTxt}`;
 
-      const sides: { offset: number; status: "yes" | "no" | "nao_mapeado" }[] = [
-        { offset: offsetDeg, status: edge.sidewalk_left },
-        { offset: -offsetDeg, status: edge.sidewalk_right },
-      ];
-
-      for (const s of sides) {
-        const style = sidewalkStyle(edge, s.status);
-        const tactileTxt =
-          edge.tactile_paving === "yes"
-            ? "Sim (OSM)"
-            : edge.tactile_paving === "no"
-              ? "Não (OSM)"
-              : "Não informado";
-        const originTxt = edge.osm_tagged ? "Dados reais OSM" : "Estimado (sem tag OSM)";
-        const tooltip = `Calçada: ${edge.street} • ${style.label} • Piso: ${edge.surface} • Piso tátil: ${tactileTxt} • [${originTxt}]`;
-
-        L.polyline(offsetSegment(edge.coords, s.offset), {
-          color: style.color,
-          weight: s.status === "yes" ? 2.5 : 1.8,
-          opacity: style.opacity,
-          dashArray: style.dashArray,
-        })
-          .bindTooltip(tooltip, { sticky: true })
-          .addTo(group);
-      }
+      L.polyline(sw.coords, {
+        color: st.color,
+        weight: st.weight,
+        opacity: 0.9,
+        dashArray: st.dashArray,
+      })
+        .bindTooltip(tooltip, { sticky: true })
+        .addTo(group);
     });
-  }, [edges, activeSources, showSidewalks]);
+  }, [sidewalks, showSidewalks]);
 
   // Mantém o mapa base limpo (sem pintar as 924 ruas de fundo); inclinação aparece na rota ativa e calçadas sob demanda
   useEffect(() => {
@@ -510,16 +471,19 @@ export const MapView = forwardRef<MapViewHandle, MapViewProps>(function MapView(
           </span>
         </div>
 
-        <div className="mb-1 font-bold text-[#0F1F2B]">Calçadas</div>
+        <div className="mb-1 font-bold text-[#0F1F2B]">Calçadas (OpenStreetMap)</div>
         <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 font-medium text-[#526777]">
           <span className="flex items-center gap-1">
-            <span className="h-0.5 w-3.5 bg-[#0284C7]" /> Acessível
+            <span className="h-1 w-3.5 rounded-full bg-[#0284C7]" /> Calçada
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-0.5 w-3.5 border-b-2 border-dashed border-[#D97706]" /> Estreita/Piso
+            <span className="h-0.5 w-3.5 border-b-2 border-dashed border-[#16A34A]" /> Travessia
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-0.5 w-3.5 border-b-2 border-dashed border-[#EA4C23]" /> Sem rampa
+            <span className="h-1 w-3.5 rounded-full bg-[#DC2626]" /> Escadaria
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="h-0.5 w-3.5 border-b-2 border-dashed border-[#EA4C23]" /> Sem calçada
           </span>
         </div>
 

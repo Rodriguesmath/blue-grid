@@ -39,12 +39,22 @@ export interface MapEdge {
   coords: [[number, number], [number, number]];
 }
 
+export interface SidewalkFeature {
+  id: string;
+  kind: "sidewalk" | "pedestrian" | "crossing" | "steps" | "no_sidewalk";
+  name: string;
+  surface: string;
+  tactile_paving: string | null;
+  coords: [number, number][];
+}
+
 export interface MapFeatures {
   city: string;
   center: { lat: number; lon: number };
   landmarks: Landmark[];
   obstacles: Obstacle[];
   edges: MapEdge[];
+  sidewalks: SidewalkFeature[];
 }
 
 export interface RouteAccessibility {

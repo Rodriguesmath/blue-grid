@@ -125,6 +125,73 @@ def classify_slope_nbr9050(slope_pct: float) -> str:
     return "critico"
 
 
+def extract_real_sidewalks(osm_data: dict) -> list[dict]:
+    """
+    Extrai geometrias REAIS de calçadas, calçadões, travessias (crossings) e escadarias (steps)
+    diretamente do OpenStreetMap de Campina Grande, sem desenhar linhas falsas em vias não mapeadas.
+    """
+    raw_nodes: dict[int, tuple[float, float]] = {}
+    for el in osm_data.get("elements", []):
+        if el["type"] == "node":
+            raw_nodes[el["id"]] = (round(el["lat"], 6), round(el["lon"], 6))
+
+    features: list[dict] = []
+    for el in osm_data.get("elements", []):
+        if el["type"] != "way" or len(el.get("nodes", [])) < 2:
+            continue
+        tags = el.get("tags", {})
+        hw = tags.get("highway")
+        fw = tags.get("footway")
+        coords = [list(raw_nodes[nid]) for nid in el["nodes"] if nid in raw_nodes]
+        if len(coords) < 2:
+            continue
+
+        raw_surface = tags.get("surface")
+        surface_label = SURFACE_QUALITY_MAP[raw_surface][1] if raw_surface in SURFACE_QUALITY_MAP else "Não informado"
+        tactile = tags.get("tactile_paving")
+        name = tags.get("name")
+
+        if hw == "steps":
+            features.append({
+                "id": f"sw-{el['id']}",
+                "kind": "steps",
+                "name": name or "Escadaria",
+                "surface": surface_label,
+                "tactile_paving": tactile,
+                "coords": coords,
+            })
+        elif hw == "pedestrian":
+            features.append({
+                "id": f"sw-{el['id']}",
+                "kind": "pedestrian",
+                "name": name or "Calçadão de pedestres",
+                "surface": surface_label,
+                "tactile_paving": tactile,
+                "coords": coords,
+            })
+        elif hw == "footway":
+            kind = "crossing" if fw == "crossing" else "sidewalk"
+            features.append({
+                "id": f"sw-{el['id']}",
+                "kind": kind,
+                "name": name or ("Travessia de pedestres" if kind == "crossing" else "Calçada / Passeio"),
+                "surface": surface_label,
+                "tactile_paving": tactile,
+                "coords": coords,
+            })
+        elif any(tags.get(k) == "no" for k in ("sidewalk", "sidewalk:both", "sidewalk:left", "sidewalk:right")):
+            features.append({
+                "id": f"sw-{el['id']}",
+                "kind": "no_sidewalk",
+                "name": name or "Trecho sem calçada",
+                "surface": surface_label,
+                "tactile_paving": tactile,
+                "coords": coords,
+            })
+
+    return features
+
+
 def build_graph_from_osm(osm_data: dict) -> dict:
     raw_nodes: dict[int, tuple[float, float]] = {}
     ways = []
@@ -280,6 +347,7 @@ def build_graph_from_osm(osm_data: dict) -> dict:
         "center": {"lat": -7.2202, "lon": -35.8848},
         "nodes": nodes_out,
         "edges": edges_out,
+        "sidewalks": extract_real_sidewalks(osm_data),
         "landmarks": landmarks_out,
     }
 

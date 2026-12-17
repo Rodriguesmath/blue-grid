@@ -88,6 +88,7 @@ def get_map_features():
         "landmarks": router_engine.raw_graph["landmarks"],
         "obstacles": [o for o in router_engine.obstacles if not o.get("resolved")],
         "edges": edges_geo,
+        "sidewalks": router_engine.raw_graph.get("sidewalks", []),
     }
 
 

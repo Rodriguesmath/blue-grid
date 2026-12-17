@@ -430,6 +430,7 @@ export function App() {
             ref={mapViewRef}
             center={features.center}
             edges={features.edges}
+            sidewalks={features.sidewalks ?? []}
             landmarks={features.landmarks}
             obstacles={features.obstacles}
             routes={routes}
