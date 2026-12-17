@@ -9,6 +9,7 @@ from typing import Literal
 import networkx as nx
 
 from app.metrics import street_share_fraction, summarize_accessibility, estimate_eta_minutes
+from app.valhalla import fetch_valhalla_eta
 
 Objective = Literal["menor_inclinacao", "mais_segura", "mais_rapida"]
 
@@ -166,7 +167,16 @@ class BlueGridRouter:
             elevation_profile[-1]["distance_m"] = round(total_dist, 1)
 
         avg_slope = round(avg_slope_acc / total_dist, 2) if total_dist > 0 else 0.0
-        eta_min = estimate_eta_minutes(samples)
+        local_eta = estimate_eta_minutes(samples)
+        valhalla_res = fetch_valhalla_eta(coords, objective)
+        if valhalla_res and valhalla_res.get("speed_ms", 0) > 0:
+            # Usa a velocidade urbana real retornada pelo Valhalla sobre a distância exata da rota
+            valhalla_seconds = total_dist / float(valhalla_res["speed_ms"])
+            eta_min = max(1, int(round(valhalla_seconds / 60.0)))
+            eta_source = valhalla_res["source"]
+        else:
+            eta_min = local_eta
+            eta_source = "Estimativa local (SRTM)"
 
         nearby_obstacles = self._obstacles_near_path(coords)
         accessibility = summarize_accessibility(samples)
@@ -179,6 +189,7 @@ class BlueGridRouter:
             "max_slope_pct": round(max_slope, 2),
             "avg_slope_pct": avg_slope,
             "eta_minutes": eta_min,
+            "eta_source": eta_source,
             "obstacles_count": len(nearby_obstacles),
             "obstacles_on_route": nearby_obstacles,
             "elevation_profile": elevation_profile,
