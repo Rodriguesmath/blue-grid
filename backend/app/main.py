@@ -1,10 +1,13 @@
 """API FastAPI do Blue Grid — Mobilidade Acessível Inteligente."""
 from __future__ import annotations
 
+import io
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+import edge_tts
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from app.routing import BlueGridRouter, Objective
@@ -20,6 +23,7 @@ app.add_middleware(
 )
 
 router_engine = BlueGridRouter()
+_tts_cache: dict[str, bytes] = {}
 
 
 class RouteRequest(BaseModel):
@@ -118,3 +122,30 @@ def verify_obstacle(obs_id: str, payload: ObstacleVerify):
     if not updated:
         raise HTTPException(status_code=404, detail="Obstáculo não encontrado.")
     return {"obstacle": updated, "xp_awarded": 10}
+
+
+@app.get("/tts")
+async def synthesize_speech(text: str = Query(..., min_length=1, max_length=350)):
+    """Síntese de voz neural em Português do Brasil (estilo Google Maps) via edge-tts."""
+    cache_key = text.strip()
+    if cache_key in _tts_cache:
+        return Response(content=_tts_cache[cache_key], media_type="audio/mpeg")
+
+    try:
+        communicate = edge_tts.Communicate(
+            cache_key,
+            voice="pt-BR-FranciscaNeural",
+            rate="+4%",
+        )
+        buf = io.BytesIO()
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                buf.write(chunk["data"])
+        audio_bytes = buf.getvalue()
+        if not audio_bytes:
+            raise RuntimeError("Áudio vazio gerado pelo TTS")
+        if len(_tts_cache) < 200:
+            _tts_cache[cache_key] = audio_bytes
+        return Response(content=audio_bytes, media_type="audio/mpeg")
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"TTS neural indisponível: {exc}") from exc

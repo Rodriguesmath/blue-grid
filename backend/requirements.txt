@@ -2,5 +2,6 @@ fastapi
 uvicorn[standard]
 networkx
 pydantic
+edge-tts
 pytest
 httpx
