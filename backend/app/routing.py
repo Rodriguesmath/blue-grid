@@ -8,6 +8,8 @@ from typing import Literal
 
 import networkx as nx
 
+from app.metrics import street_share_fraction, summarize_accessibility
+
 Objective = Literal["menor_inclinacao", "mais_segura", "mais_rapida"]
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -122,6 +124,7 @@ class BlueGridRouter:
         max_slope = 0.0
         avg_slope_acc = 0.0
         segments = []
+        samples: list[dict] = []
 
         for idx, nid in enumerate(path):
             nd = self.nx_graph.nodes[nid]
@@ -132,17 +135,30 @@ class BlueGridRouter:
             })
             if idx < len(path) - 1:
                 edata = self.nx_graph[nid][path[idx + 1]]
+                next_nd = self.nx_graph.nodes[path[idx + 1]]
                 d = float(edata["distance_m"])
                 s = float(edata["slope_pct"])
                 total_dist += d
                 max_slope = max(max_slope, s)
                 avg_slope_acc += s * d
+                sample = {
+                    "distance_m": d,
+                    "elevation_delta_m": float(next_nd["elevation_m"]) - float(nd["elevation_m"]),
+                    "slope_pct": s,
+                    "surface_quality": float(edata.get("surface_quality", 3)),
+                    "width_m": float(edata.get("width_m", 1.5)),
+                    "has_ramp": bool(edata.get("has_ramp", True)),
+                    "obstacle_penalty": float(edata.get("obstacle_penalty", 1.0)),
+                    "hard_blocked": bool(edata.get("hard_blocked", False)),
+                }
+                samples.append(sample)
                 segments.append({
                     "street": edata.get("street", "Via"),
                     "distance_m": d,
                     "slope_pct": s,
                     "source": edata.get("source", "curated"),
-                    "has_ramp": edata.get("has_ramp", True),
+                    "has_ramp": sample["has_ramp"],
+                    "on_street_fraction": round(street_share_fraction(sample), 3),
                 })
 
         # Atualiza último ponto do perfil altimétrico com distância final
@@ -155,6 +171,7 @@ class BlueGridRouter:
         eta_min = max(1, round((total_dist / eff_speed_ms) / 60.0))
 
         nearby_obstacles = self._obstacles_near_path(coords)
+        accessibility = summarize_accessibility(samples)
 
         return {
             "objective": objective,
@@ -168,6 +185,7 @@ class BlueGridRouter:
             "obstacles_on_route": nearby_obstacles,
             "elevation_profile": elevation_profile,
             "segments": segments,
+            "accessibility": accessibility,
         }
 
     def _obstacles_near_path(self, coords: list[list[float]], radius_m: float = 40.0) -> list[dict]:

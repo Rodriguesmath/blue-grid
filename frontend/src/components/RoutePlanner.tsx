@@ -1,5 +1,5 @@
 import { ShieldCheck, TrendingDown, Zap, AlertTriangle, Navigation, Volume2, VolumeX, Pause, RotateCcw } from "lucide-react";
-import type { Landmark, Objective, RouteOption } from "../types";
+import type { Landmark, Objective, RouteAccessibility, RouteOption } from "../types";
 
 interface RoutePlannerProps {
   landmarks: Landmark[];
@@ -19,6 +19,86 @@ interface RoutePlannerProps {
   onResetNav: () => void;
   onToggleSpeed: () => void;
   onToggleVoice: () => void;
+}
+
+function formatPt(value: number, digits = 1): string {
+  return value.toFixed(digits).replace(".", ",");
+}
+
+function streetTone(pct: number): { text: string; bar: string } {
+  if (pct < 45) return { text: "text-emerald-300", bar: "bg-emerald-400" };
+  if (pct < 55) return { text: "text-amber-300", bar: "bg-amber-400" };
+  return { text: "text-orange-300", bar: "bg-orange-400" };
+}
+
+function effortTone(index: number): string {
+  if (index <= 2) return "text-emerald-300";
+  if (index === 3) return "text-amber-300";
+  return "text-orange-300";
+}
+
+function obstacleLabel(count: number): string {
+  if (count === 0) return "Nenhum obstáculo próximo";
+  if (count === 1) return "1 obstáculo próximo";
+  return `${count} obstáculos próximos`;
+}
+
+function RouteMetrics({ metrics, obstacles }: { metrics: RouteAccessibility; obstacles: number }) {
+  const street = streetTone(metrics.street_share_pct);
+  const climb =
+    metrics.climb_m > 0 ? `+${formatPt(metrics.climb_m)} m de subida` : "sem subida";
+
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="grid grid-cols-3 gap-1.5">
+        <div
+          className="rounded-lg border border-slate-800 bg-slate-950/70 px-2 py-1.5"
+          title="% do trajeto na pista: trechos sem calçada utilizável (estreita, sem rampa, piso ruim ou obstáculo)"
+        >
+          <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">Na pista</div>
+          <div className={`text-sm font-bold leading-tight ${street.text}`}>
+            {formatPt(metrics.street_share_pct)}%
+          </div>
+          <div className="mt-1 h-1 overflow-hidden rounded-full bg-slate-800">
+            <div
+              className={`h-full rounded-full ${street.bar}`}
+              style={{ width: `${Math.min(100, Math.max(0, metrics.street_share_pct))}%` }}
+            />
+          </div>
+        </div>
+
+        <div
+          className="rounded-lg border border-slate-800 bg-slate-950/70 px-2 py-1.5"
+          title={`Índice de esforço 1 a 5, a partir de distância, subida, inclinação, piso e trechos sem rampa. ${climb}.`}
+        >
+          <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">Esforço</div>
+          <div className={`text-sm font-bold leading-none ${effortTone(metrics.effort_index)}`}>
+            {metrics.effort_index}
+          </div>
+          <div className={`text-[11px] font-semibold leading-tight ${effortTone(metrics.effort_index)}`}>
+            {metrics.effort_label}
+          </div>
+          <div className="text-[10px] text-slate-500">{climb}</div>
+        </div>
+
+        <div
+          className="rounded-lg border border-slate-800 bg-slate-950/70 px-2 py-1.5"
+          title={`Estimativa de gasto calórico da propulsão manual para ${metrics.assumed_user_mass_kg} kg. Não inclui metabolismo basal.`}
+        >
+          <div className="text-[10px] font-medium uppercase tracking-wide text-slate-500">Calorias</div>
+          <div className="text-sm font-bold leading-tight text-slate-100">~{metrics.calories_kcal}</div>
+          <div className="mt-0.5 text-[10px] text-slate-500">
+            estimativa · {metrics.assumed_user_mass_kg} kg
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1 text-[11px] text-slate-400">
+        <AlertTriangle className="h-3 w-3 text-amber-400" />
+        {obstacleLabel(obstacles)}
+      </div>
+    </div>
+  );
 }
 
 const OBJECTIVE_META: Record<
@@ -118,11 +198,14 @@ export function RoutePlanner({
 
       {/* Opções de Rota (Estilo Google Maps) */}
       <div>
-        <div className="mb-1.5 flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Rotas Acessíveis
-          </span>
-          {loading && <span className="text-xs text-sky-400">Calculando...</span>}
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Compare as rotas
+            </span>
+            <p className="text-[11px] text-slate-500">Tempo, % na pista, esforço e calorias</p>
+          </div>
+          {loading && <span className="shrink-0 text-xs text-sky-400">Calculando...</span>}
         </div>
 
         <div className="space-y-1.5">
@@ -153,19 +236,17 @@ export function RoutePlanner({
                     </span>
                   )}
                 </div>
-                {route ? (
-                  <div className="mt-1 flex items-center gap-2.5 text-[11px] text-slate-300">
-                    <span>{route.distance_m} m</span>
-                    <span>•</span>
-                    <span>Incl. máx {route.max_slope_pct}%</span>
-                    <span>•</span>
-                    <span className="flex items-center gap-1">
-                      <AlertTriangle className="h-3 w-3 text-amber-400" />
-                      {route.obstacles_count} alertas
-                    </span>
-                  </div>
-                ) : (
-                  <p className="mt-0.5 text-[11px] text-slate-400">{meta.desc}</p>
+                <p className="mt-0.5 text-[11px] text-slate-400">{meta.desc}</p>
+
+                {route && (
+                  <>
+                    <div className="mt-1.5 flex items-center gap-3 text-xs text-slate-300">
+                      <span>{route.distance_m} m</span>
+                      <span>•</span>
+                      <span>Incl. máx: {formatPt(route.max_slope_pct)}%</span>
+                    </div>
+                    <RouteMetrics metrics={route.accessibility} obstacles={route.obstacles_count} />
+                  </>
                 )}
               </button>
             );
